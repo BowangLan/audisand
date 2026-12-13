@@ -136,6 +136,9 @@ export function sculpt(random) {
     for (let i = 0; i < count; i++) {
       let u = random()
       if (fn === torso && random() < 0.45) u *= 0.62
+      // The dorsal fin tapers as (1-u)^1.3. Sample in proportion to
+      // its width to avoid gaps at the base and a clump at the tip.
+      if (fn === dorsal) u = 1 - (1 - u) ** (1 / 2.3)
       sample(dust, u, random())
     }
   }
@@ -144,6 +147,6 @@ export function sculpt(random) {
     patch(flipper(s), 21000, s > 0, 1)
     patch(fluke(s), 15300, s > 0)
   }
-  patch(dorsal, 3700, false)
+  patch(dorsal, 8500, false)
   return new Float32Array(dust)
 }

@@ -130,6 +130,12 @@ float defocus(float distance){
   float delta=abs(1.-focus/distance);
   return max(0.,delta-.012*aperture)*56./aperture;
 }
+// Allow glints to overlap nearby grains without losing the far-side shadow.
+// Only the shadow pass uses this bias. Lens picking reads actual grain depths.
+const float shadowBias=.105;
+float surfaceBlur(float depth){
+  return depth>59.?0.:defocus(max(.03,depth-shadowBias))*res.y/900.;
+}
 const vec3 sun=vec3(.55,.71,-.44);
 float hash(vec2 p){
   vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
@@ -211,9 +217,15 @@ void main(){
   float d=dot(p,p);
   if(d>1. || (picking && max(max(tint.r,tint.g),tint.b)<.025))discard;
   if(core){
-    color=vec4(tint,blur*(1.-smoothstep(.55,1.,d)));
+    // Taper the depth footprint, so a disc edge cannot mask a nearer center.
+    float closeUp=1.-smoothstep(.65,2.4,1./gl_FragCoord.w);
+    float weight=mix(1.-smoothstep(.55,1.,d),exp(-2.8*d)*(1.-smoothstep(.65,1.,d)),closeUp);
+    float taper=max(closeUp*d*d,1.-smoothstep(0.,.5,blur));
+    gl_FragDepth=mix(gl_FragCoord.z,1.,taper);
+    color=vec4(tint,blur*weight);
     return;
   }
+  gl_FragDepth=gl_FragCoord.z;
   float a=mix(exp(-3.4*d),(.43+.32*smoothstep(.43,.8,d))*(1.-smoothstep(.78,1.,d)),blur);
   color=vec4(tint*a,1.);
 }`;
@@ -261,10 +273,14 @@ void particle(vec3 pos,vec3 shade,float density,float size,float strength){
   if(core){
     if(density<=.001){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
     project(p);
-    gl_Position.z+=.06*(1.-p.z/(p.z-.105));
-    gl_PointSize=clamp(size*res.y/900.*(-12./p.z),1.45,11.);
+    gl_Position.z+=.06*(1.-p.z/(p.z-shadowBias));
+    // Cover the increasing gaps between projected grain centers at macro
+    // scale. Keep the much smaller, variable-size glints independent.
+    float closeUp=1.-smoothstep(.65,2.4,-p.z);
+    float footprint=mix(size*12.,22.,closeUp);
+    gl_PointSize=clamp(footprint*res.y/(-900.*p.z),1.45,44.);
     tint=shade;
-    blur=density;
+    blur=density*mix(1.,.82,closeUp);
   }else{
     // Dim grains on a planet’s night side still count for focus.
     if(picking && density>.02)tint+=vec3(.03);
@@ -314,7 +330,10 @@ void main(){
   float release=smoothstep(.32,1.2,peel+pow(r,12.)*.86);
   float drift=release*(.4+q*1.25);
   vec3 axis=orient(n,pose);
-  vec3 pos=orient(p,pose);
+  // Shadow the packed surface only. Offsetting its depth discs along with
+  // the windblown glints would punch dark holes in the silhouette.
+  vec3 surface=orient(p,pose);
+  vec3 pos=surface;
   pos+=axis*(.0015+.0045*seed+.015*pow(r,10.));
   vec3 stream=vec3(-.78*wind,.24*sin(phase*1.3+point.z*5.+q)+.11,.3*cos(phase+point.y*5.));
   pos+=view*vec3(rot(1.45*push)*away*(.85+q)*push,seed*.22*push);
@@ -350,7 +369,7 @@ void main(){
   tint*=1.-smoothstep(.092,.23,age);
   float density=.90*(1.-smoothstep(.006,.048,age))*(1.-smoothstep(.004,.06,drift));
   vec3 base=hue*lum*.24*vein+vec3(.009,.013,.019);
-  particle(pos,base,density,.89+seed*.94+glint*.83+airborne*.47,1.06+drift*.47);
+  particle(core?surface:pos,base,density,.89+seed*.94+glint*.83+airborne*.47,1.06+drift*.47);
 }`;
   var world = `#version 300 es
 ${common}
@@ -491,8 +510,7 @@ void main(){
   // Carry the defocus radius through the bloom buffers. This lets an
   // out-of-focus silhouette soften across its edge into the background.
   if(firstPass){
-    float d=distanceAt(uv);
-    sum.a=d>59.?0.:min(1.,defocus(d)*res.y/(900.*32.));
+    sum.a=min(1.,surfaceBlur(distanceAt(uv))/32.);
   }
   color=sum;
 }`;
@@ -519,7 +537,7 @@ void main(){
   // Soften the silhouettes of dense particle clusters. Empty sky
   // already has independently defocused grains at many different depths.
   float d=distanceAt(uv);
-  float coc=d>59.?0.:defocus(d)*res.y/900.;
+  float coc=surfaceBlur(d);
   if(d>59.)coc=max(nearGlow.a*48.,farGlow.a*18.);
   c=mix(c,sm,smoothstep(.7,7.,coc));
   c=mix(c,wide,smoothstep(7.,33.,coc)*.85);
@@ -676,6 +694,8 @@ void main(){
         let u = random();
         if (fn === torso && random() < 0.45)
           u *= 0.62;
+        if (fn === dorsal)
+          u = 1 - (1 - u) ** (1 / 2.3);
         sample(dust, u, random());
       }
     }
@@ -684,7 +704,7 @@ void main(){
       patch(flipper(s), 21000, s > 0, 1);
       patch(fluke(s), 15300, s > 0);
     }
-    patch(dorsal, 3700, false);
+    patch(dorsal, 8500, false);
     return new Float32Array(dust);
   }
 
