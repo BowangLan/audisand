@@ -1,3 +1,4 @@
+import { glslOklch } from "./color.js"
 import { materialGLSL } from "./material.js"
 
 export const screen = `#version 300 es
@@ -46,6 +47,8 @@ ${common}
 in vec2 uv;
 uniform int skyStyle;
 out vec4 color;
+// Keep the sky floor neutral. Mist, shafts and halos supply the color.
+const vec3 night=${glslOklch(0.08, 0, 0)};
 float mist(vec2 p){
   float sum=0., amp=.5;
   for(int i=0;i<5;i++){
@@ -66,59 +69,59 @@ void main(){
     float light=exp(-3.6*distance(ray,source));
     float shaft=(ray.x+.42)/max(.13,.62-ray.y);
     float shafts=mist(vec2(shaft*4.2+time*.053,ray.z+air*.13));
-    vec3 water=vec3(.006,.009,.036)+vec3(.014,.11,.17)*n;
-    water+=vec3(.07,.79,.88)*light*(.24+1.6*shafts*shafts);
-    water+=vec3(.38,.027,.08)*air*exp(-4.*distance(ray,normalize(vec3(.57,.16,-1.))));
+    vec3 water=night+${glslOklch(0.235, 0.062, 245)}*n;
+    water+=${glslOklch(0.82, 0.148, 211)}*light*(.24+1.6*shafts*shafts);
+    water+=${glslOklch(0.34, 0.136, 14)}*air*exp(-4.*distance(ray,normalize(vec3(.57,.16,-1.))));
     color=vec4(water*smoothstep(-.65,.13,ray.y),0.);
     return;
   }
   if(skyStyle==2){
     float h=ray.y+.088;
-    vec3 dusk=mix(vec3(.02,.04,.105),vec3(.73,.319,.21),exp(-5.2*abs(h)));
+    vec3 dusk=mix(${glslOklch(0.165, 0.066, 273)},${glslOklch(0.59, 0.187, 34)},exp(-5.2*abs(h)));
     vec3 toSun=normalize(vec3(0.,.13,0.)-eye);
     float halo=exp(-11.*length(ray-toSun))*(1.-smoothstep(.36,.74,scatter));
     dusk*=.35+.78*air;
-    dusk+=vec3(.94,.55,.22)*halo;
+    dusk+=${glslOklch(0.76, 0.18, 60)}*halo;
     // Successive ridges extend the grain field to the horizon.
     vec2 terrain=ray.xz*5.;
     for(int i=0;i<3;i++){
       float k=float(i);
       float ridge=mist(terrain+k*7.)*(.068+.02*k)-.025-.029*k;
-      vec3 far=mix(vec3(.28,.122,.118),vec3(.024,.038,.077),k*.46);
+      vec3 far=mix(${glslOklch(0.3, 0.102, 17)},${glslOklch(0.158, 0.046, 267)},k*.46);
       dusk=mix(dusk,far,1.-smoothstep(ridge-.004,ridge+.004,h));
     }
-    color=vec4(mix(vec3(.008,.014,.029),dusk,smoothstep(-.16,.01,h)),0.);
+    color=vec4(mix(night,dusk,smoothstep(-.16,.01,h)),0.);
     return;
   }
   if(skyStyle>=3){
-    vec3 colorA=vec3(.98,.38,.074), colorB=vec3(.128,.021,.008);
+    vec3 colorA=${glslOklch(0.704, 0.202, 45)}, colorB=${glslOklch(0.186, 0.072, 32)};
     vec3 source=normalize(-eye);
     float glow=.74*exp(-14.*length(ray-source));
     if(skyStyle==4){
-      colorB=vec3(.148,.005,.024);
+      colorB=${glslOklch(0.16, 0.045, 26)};
       glow*=.16;
     }else if(skyStyle==5){
-      colorA=vec3(1.,.43,.28);
-      colorB=vec3(.148,.012,.046);
+      colorA=${glslOklch(0.696, 0.214, 36)};
+      colorB=${glslOklch(0.17, 0.048, 26)};
       glow=exp(-4.1*distance(ray,normalize(vec3(.54,.33,-1.))));
     }else if(skyStyle==6){
-      colorA=vec3(1.,.415,.125);
-      colorB=vec3(.015,.174,.205);
+      colorA=${glslOklch(0.718, 0.196, 48)};
+      colorB=${glslOklch(0.31, 0.057, 215)};
       glow=exp(-4.6*distance(ray,normalize(vec3(.42,.42,-1.))));
     }
     if(skyStyle<=4)glow*=1.-smoothstep(.38,.73,scatter);
-    color=vec4(vec3(.006,.006,.018)+colorB*n*air+colorA*glow*(.44+1.85*air),0.);
+    color=vec4(night+colorB*n*air+colorA*glow*(.44+1.85*air),0.);
     return;
   }
-  vec3 col=mix(vec3(.009,.014,.037),vec3(.017,.15,.184),pow(n,1.7));
-  col+=vec3(.023,.124,.152)*air*exp(-6.*abs(ray.y+.07+n*.18));
+  vec3 col=mix(night,${glslOklch(0.285, 0.054, 220)},pow(n,1.7));
+  col+=${glslOklch(0.255, 0.046, 215)}*air*exp(-6.*abs(ray.y+.07+n*.18));
   vec3 light=normalize(vec3(.54,.47,-.89));
   float d=length(ray-light);
   float beam=mist(vec2((ray.x-ray.y*.81)*16.+time*.025,ray.y*1.8));
-  col+=vec3(.95,.58,.27)*exp(-4.*d)*(.21+.88*air+.9*beam);
-  col+=vec3(1.,.84,.58)*exp(-12.*d);
-  col+=vec3(.39,.115,.058)*pow(max(0.,dot(ray,normalize(vec3(-.9,-.1,-.55)))),5.)*n;
-  col+=vec3(.08,.16,.19)*pow(max(0.,dot(ray,normalize(vec3(.55,.45,.72)))),4.)*air;
+  col+=${glslOklch(0.76, 0.18, 60)}*exp(-4.*d)*(.21+.88*air+.9*beam);
+  col+=${glslOklch(0.895, 0.137, 89)}*exp(-12.*d);
+  col+=${glslOklch(0.37, 0.141, 31)}*pow(max(0.,dot(ray,normalize(vec3(-.9,-.1,-.55)))),5.)*n;
+  col+=${glslOklch(0.305, 0.058, 223)}*pow(max(0.,dot(ray,normalize(vec3(.55,.45,.72)))),4.)*air;
   col*=1.-.86*smoothstep(.06,.7,-ray.y);
   color=vec4(col,0.);
 }`
@@ -334,7 +337,7 @@ void shadeSurface(vec3 surface,vec3 pos,vec3 axis,float field,float q,float drif
   tint=mix(tint,ash*(.17+.76*seed+glint)*(.54+field),airborne*.74);
   tint*=1.-smoothstep(.092,.23,age);
   float density=.90*(1.-smoothstep(.004,.06,drift));
-  vec3 base=hue*lum*.24*vein+vec3(.009,.013,.019);
+  vec3 base=hue*lum*.24*vein+${glslOklch(0.105, 0, 0)};
   particle(surface,pos,base,density,packedUntil,.89+seed*uMaterial.sizeVariation+glint*.83+airborne*.47,1.06+drift*.47);
 }`
 
@@ -404,6 +407,10 @@ void main(){
   c+=.64*sm*sm+.55*wide*wide+.13*wide;
   c*=1.12-.94*dot(uv-.5,uv-.5);
   c=min(c,vec3(.74))+.30*(1.-exp(-max(vec3(0.),c-.74)*3.33));
+  // Fade residual bloom to neutral in the deepest shadows. Use the brightest
+  // channel so saturated grains retain their color even at low luma.
+  float peak=max(c.r,max(c.g,c.b));
+  c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,smoothstep(.05,.15,peak));
   c+=.027*(hash(gl_FragCoord.xy+floor(time*12.))-.5);
   color=vec4(c,1.);
 }`

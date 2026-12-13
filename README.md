@@ -122,6 +122,7 @@ For a standalone scene, give [renderer.js](src/renderer.js) a canvas and an arra
 import { renderer } from "./src/renderer.js"
 import { particleObject, surfaceGeometry } from "./src/particles.js"
 import { particleMaterial } from "./src/material.js"
+import { oklch } from "./src/color.js"
 
 const geometry = surfaceGeometry([{
   count: 80000,
@@ -135,7 +136,7 @@ const geometry = surfaceGeometry([{
 const pearl = particleObject({
   geometry,
   scale: 0.65,
-  material: particleMaterial({ lightColor: [0.6, 0.9, 1], shininess: 32 }),
+  material: particleMaterial({ lightColor: oklch(0.88, 0.085, 216), shininess: 32 }),
 })
 const scene = renderer(document.querySelector("canvas"), [pearl])
 scene.resize(960, 640)
@@ -158,7 +159,9 @@ scene.render()
 
 ### Particle materials
 
-[material.js](src/material.js) defines the defaults and generates the GLSL uniform layout. Each `object.material` field maps to the corresponding `uMaterial` field. RGB triples are nonnegative shader values before exposure, bloom and tone mapping. The GPU derives each grain's final `tint` from these values, its attributes and the current frame.
+Scene palettes use `oklch(lightness, chroma, hue)` from [color.js](src/color.js). Lightness runs from 0 to 1, chroma is nonnegative and hue is in degrees. To make a color more vivid, increase chroma. For colors outside sRGB, the helper reduces chroma while holding lightness and hue fixed.
+
+[material.js](src/material.js) defines the defaults and generates the GLSL uniform layout. For example, `object.material.lightColor` stores the RGB triple returned by `oklch()` and the renderer uploads it to `uMaterial.lightColor`. Custom materials can still supply RGB triples directly. For constants in shader templates, `glslOklch()` emits the equivalent `vec3` when the shader source is built. The GPU derives each grain's `tint` and performs lighting, bloom and tone mapping in RGB.
 
 | Material fields on sampled grains | Effect |
 | --- | --- |

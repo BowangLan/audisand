@@ -1,20 +1,22 @@
-// RGB is in the shader's working space, before exposure, bloom and tone mapping.
+import { oklch } from "./color.js"
+
+// oklch() returns the same RGB triples accepted by the material API.
 // Keeping the schema here also gives every program the same uniform names.
 const defaults = {
-  color: [1, 1, 1],
+  color: oklch(1, 0, 0),
   size: 1,
   opacity: 1,
   emission: 1,
   sparkle: 1,
   sparkleSpeed: 1,
   falloff: 3.4,
-  baseColor: [0.57, 0.185, 0.062],
-  undersideColor: [0.155, 0.66, 0.74],
-  lightColor: [1, 0.59, 0.205],
-  highlightColor: [1, 0.868, 0.625],
-  sparkleColor: [0.85, 0.42, 0.14],
-  dustColor: [0.89, 0.29, 0.104],
-  dustLightColor: [1, 0.77, 0.44],
+  baseColor: oklch(0.49, 0.171, 36),
+  undersideColor: oklch(0.73, 0.13, 206),
+  lightColor: oklch(0.77, 0.18, 62),
+  highlightColor: oklch(0.91, 0.128, 90),
+  sparkleColor: oklch(0.69, 0.191, 49),
+  dustColor: oklch(0.635, 0.226, 34),
+  dustLightColor: oklch(0.855, 0.16, 83),
   ambient: 0.115,
   diffuse: 0.7,
   reflectivity: 1,

@@ -91,8 +91,10 @@ test("geometry is reproducible and object draw counts respect buffer capacity", 
 test("material construction validates options and isolates color arrays", () => {
   const a = particleMaterial()
   const b = particleMaterial({ ...a, reflectivity: 0 })
+  const red = a.baseColor[0]
+  expect(red).toBeGreaterThan(0)
   b.baseColor[0] = 0
-  expect(a.baseColor[0]).toBe(0.57)
+  expect(a.baseColor[0]).toBe(red)
   expect(b.reflectivity).toBe(0)
   for (const invalid of [
     { baseColor: [1] },

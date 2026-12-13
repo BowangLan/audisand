@@ -1,3 +1,4 @@
+import { oklch } from "./color.js"
 import {
   horizon,
   isco,
@@ -150,7 +151,7 @@ export function galaxy() {
   const voidCore = particleObject({
     geometry: surfaceGeometry([sphere([0, 0, 0], horizon * gravitationalRadius, 46000)]),
     additive: false,
-    material: particleMaterial({ color: [0, 0, 0], size: 1.22 }),
+    material: particleMaterial({ color: oklch(0, 0, 0), size: 1.22 }),
   })
   const rotation = [-0.94, 0, 0.1]
   function flow(vertex, lookup, count, seed, baseColor, lightColor) {
@@ -164,9 +165,23 @@ export function galaxy() {
       material: particleMaterial({ baseColor, lightColor }),
     })
   }
-  const disk = flow(diskVertex, trajectory(), 1024000, 527, [0.82, 0.006, 0.048], [1, 0.62, 0.16])
-  const jets = flow(jetVertex, jetTrajectory(), 82000, 241, [0.08, 0.42, 1], [0.48, 0.82, 1])
-  const background = dust(61000, [0.13, 0.024, 0.079], [0.97, 0.28, 0.123])
+  const disk = flow(
+    diskVertex,
+    trajectory(),
+    1024000,
+    527,
+    oklch(0.58, 0.24, 25),
+    oklch(0.805, 0.17, 72),
+  )
+  const jets = flow(
+    jetVertex,
+    jetTrajectory(),
+    82000,
+    241,
+    oklch(0.56, 0.25, 264),
+    oklch(0.8, 0.14, 230),
+  )
+  const background = dust(61000, oklch(0.2, 0.06, 23), oklch(0.668, 0.233, 35))
   background.scale = 4
   return [voidCore, disk, jets, background]
 }

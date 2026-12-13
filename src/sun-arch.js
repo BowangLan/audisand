@@ -1,3 +1,4 @@
+import { oklch } from "./color.js"
 import { particleMaterial } from "./material.js"
 import { particleObject, volumeGeometry, seededRandom, seedGeometry } from "./particles.js"
 import { volumeShaders } from "./swarm.js"
@@ -138,11 +139,11 @@ export function sunArch() {
     geometry: volumeGeometry([{ sample: arch, count: 401000, flip: true }], random),
     shedding: 1,
     material: particleMaterial({
-      baseColor: [0.019, 0.025, 0.06],
-      undersideColor: [0.1, 0.28, 0.36],
-      lightColor: [1, 0.48, 0.14],
-      dustColor: [0.12, 0.18, 0.25],
-      dustLightColor: [0.99, 0.54, 0.18],
+      baseColor: oklch(0.135, 0.046, 270),
+      undersideColor: oklch(0.4, 0.085, 237),
+      lightColor: oklch(0.739, 0.189, 52),
+      dustColor: oklch(0.32, 0.073, 253),
+      dustLightColor: oklch(0.765, 0.178, 61),
       sparkleExponent: 38,
       shininess: 75,
       reflectivity: 0.52,
@@ -156,7 +157,10 @@ export function sunArch() {
     vertex: sunVertex,
     count: 68000,
     position: [0, 0.13, 0],
-    material: particleMaterial({ lightColor: [1, 0.42, 0.062], highlightColor: [1, 0.81, 0.39] }),
+    material: particleMaterial({
+      lightColor: oklch(0.705, 0.206, 45),
+      highlightColor: oklch(0.88, 0.174, 92),
+    }),
   })
   const dust = particleObject({
     geometry,
@@ -166,8 +170,8 @@ export function sunArch() {
     packed: false,
     erodes: false,
     material: particleMaterial({
-      baseColor: [0.061, 0.27, 0.32],
-      lightColor: [0.8, 0.39, 0.083],
+      baseColor: oklch(0.395, 0.075, 217),
+      lightColor: oklch(0.67, 0.182, 52),
       sparkleExponent: 18,
     }),
   })
@@ -180,6 +184,9 @@ export function duneField(geometry) {
     vertex: dunes,
     packed: false,
     erodes: false,
-    material: particleMaterial({ baseColor: [0.095, 0.21, 0.29], lightColor: [1, 0.51, 0.16] }),
+    material: particleMaterial({
+      baseColor: oklch(0.34, 0.083, 245),
+      lightColor: oklch(0.76, 0.183, 59),
+    }),
   })
 }

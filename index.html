@@ -6,13 +6,13 @@
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--gold:#f0d4a6;--pad:clamp(16px,3vw,54px)}
-body{margin:0;color:#f8eddb;background:#070f17;font:14px "Avenir Next",Avenir,"Helvetica Neue",sans-serif;overflow:hidden;user-select:none}
+body{margin:0;color:#f8eddb;background:#000;font:14px "Avenir Next",Avenir,"Helvetica Neue",sans-serif;overflow:hidden;user-select:none}
 canvas{width:100%;height:100%;position:fixed;inset:0;touch-action:none;cursor:grab;-webkit-touch-callout:none}
 canvas:active{cursor:grabbing}
 canvas.sweep{cursor:crosshair}
 header,footer{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding-inline:var(--pad);pointer-events:none;transition:opacity .24s}
-header{top:0;padding-top:max(20px,env(safe-area-inset-top),2.2vw);padding-bottom:48px;background:linear-gradient(#03091060,transparent)}
-footer{bottom:0;padding-bottom:max(20px,env(safe-area-inset-bottom),2.2vw);padding-top:58px;background:linear-gradient(transparent,#04091291)}
+header{top:0;padding-top:max(20px,env(safe-area-inset-top),2.2vw);padding-bottom:48px;background:linear-gradient(#00000060,transparent)}
+footer{bottom:0;padding-bottom:max(20px,env(safe-area-inset-bottom),2.2vw);padding-top:58px;background:linear-gradient(transparent,#00000091)}
 body.quiet :is(header,footer):not(:has(:focus-visible)){opacity:0}
 body.quiet canvas:not(:active){cursor:none}
 .wordmark,nav,button,.hint{display:flex;align-items:center}
@@ -23,18 +23,18 @@ nav{gap:6px;pointer-events:auto;margin-inline:-10px}
 #scenes{position:absolute;left:50%;transform:translateX(-50%);margin:0;gap:0}
 #scenes button{width:44px;color:var(--gold)}
 #scenes svg{width:17px;height:17px}
-#scenes label{position:relative;height:44px;gap:9px;min-width:119px;justify-content:center;color:var(--gold);font-size:11px;letter-spacing:.17em;text-transform:uppercase;text-shadow:0 1px 4px #040819}
+#scenes label{position:relative;height:44px;gap:9px;min-width:119px;justify-content:center;color:var(--gold);font-size:11px;letter-spacing:.17em;text-transform:uppercase;text-shadow:0 1px 4px #000}
 #scenes label svg{width:12px;height:12px}
 #sceneChoice{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;font:14px system-ui}
 #scenes label:has(:focus-visible){outline:1px solid var(--gold)}
 @media(max-width:650px){#scenes{top:calc(max(20px,env(safe-area-inset-top)) + 44px)}}
 @media(min-width:470px) and (max-width:650px) and (max-height:490px){header .wordmark{font-size:0;gap:0}#scenes{top:max(20px,env(safe-area-inset-top))}}
-button{border:0;background:transparent;color:inherit;font:inherit;padding:0 11px;height:44px;justify-content:center;gap:12px;cursor:pointer;pointer-events:auto;text-shadow:0 1px 5px #090c13;transition:color .18s,opacity .18s}
+button{border:0;background:transparent;color:inherit;font:inherit;padding:0 11px;height:44px;justify-content:center;gap:12px;cursor:pointer;pointer-events:auto;text-shadow:0 1px 5px #000;transition:color .18s,opacity .18s}
 button:focus-visible,input:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
 button:active{opacity:.65}
 button[aria-pressed=true] .off,button[aria-pressed=false] .on,[hidden]{display:none}
 @media(hover:hover){button:hover{color:var(--gold)}}
-.hint{gap:16px;color:#ece3d4cd;font-size:12px;letter-spacing:.05em;position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;text-shadow:0 1px 3px #07111e}
+.hint{gap:16px;color:#ece3d4cd;font-size:12px;letter-spacing:.05em;position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;text-shadow:0 1px 3px #000}
 .hint i{display:block;width:3px;height:3px;border-radius:50%;background:var(--gold)}
 .touch{display:none}
 #dissolve{gap:8px;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
@@ -42,14 +42,14 @@ button[aria-pressed=true] .off,button[aria-pressed=false] .on,[hidden]{display:n
 #dissolve.return svg{transform:scaleX(-1)}
 @media(max-width:360px){#dissolve{font-size:10px;padding-inline:4px;gap:4px}#adjust{gap:4px;font-size:10px}}
 #adjust{font-size:12px;letter-spacing:.15em;text-transform:uppercase;margin-right:-10px}
-#panel{position:absolute;bottom:calc(100% - 39px);right:var(--pad);width:min(282px,100% - 2 * var(--pad));padding:22px 24px 14px;background:#091319ef;border:1px solid #ecd8b437;pointer-events:auto;max-height:calc(100dvh - 115px);overflow:auto}
+#panel{position:absolute;bottom:calc(100% - 39px);right:var(--pad);width:min(282px,100% - 2 * var(--pad));padding:22px 24px 14px;background:#101010ef;border:1px solid #ecd8b437;pointer-events:auto;max-height:calc(100dvh - 115px);overflow:auto}
 label{display:flex;justify-content:space-between;align-items:center;font-size:13px;letter-spacing:.04em}
 output{font-variant-numeric:tabular-nums;color:var(--gold)}
 input{margin:7px 0 14px;width:100%;height:24px;appearance:none;background:linear-gradient(#dfc59994,#dfc59994) no-repeat center/100% 1px;cursor:pointer}
 input::-webkit-slider-thumb{appearance:none;background:var(--gold);height:11px;width:11px;border-radius:50%}
 input::-moz-range-thumb{background:var(--gold);border:0;height:11px;width:11px;border-radius:50%}
 #default{font-size:12px;letter-spacing:.06em;width:100%;color:var(--gold);border-top:1px solid #ecd8b437}
-#reticle{position:fixed;pointer-events:none;color:var(--gold);transform:translate(-50%,-50%);filter:drop-shadow(0 1px 3px #03070a);width:42px;height:42px;stroke-width:.85}
+#reticle{position:fixed;pointer-events:none;color:var(--gold);transform:translate(-50%,-50%);filter:drop-shadow(0 1px 3px #000);width:42px;height:42px;stroke-width:.85}
 .lens{margin-bottom:17px;border-bottom:1px solid #ecd8b437}
 .lens-heading{display:flex;align-items:center;justify-content:space-between;margin:-5px 0 12px;letter-spacing:.16em;font-size:11px;color:var(--gold);text-transform:uppercase}
 #auto{font-size:12px;height:32px;padding:0;gap:7px;color:#dfd8cc}
@@ -140,22 +140,66 @@ input::-moz-range-thumb{background:var(--gold);border:0;height:11px;width:11px;b
 <svg id="reticle" viewBox="0 0 36 36" hidden aria-hidden="true"><path d="M3 12V3h9m12 0h9v9m0 12v9h-9m-12 0H3v-9"/><circle cx="18" cy="18" r="1.5"/></svg>
 <div id="notice" role="status" hidden></div>
 <script>(() => {
+  // src/color.js
+  function srgb(channel) {
+    return channel <= 0.0031308 ? 12.92 * channel : 1.055 * channel ** (1 / 2.4) - 0.055;
+  }
+  function oklch(lightness, chroma, hue) {
+    if (!Number.isFinite(lightness) || lightness < 0 || lightness > 1 || !Number.isFinite(chroma) || chroma < 0 || !Number.isFinite(hue))
+      throw new RangeError("Invalid OKLCH color");
+    if (lightness === 0 || lightness === 1)
+      return [lightness, lightness, lightness];
+    const angle = hue % 360 * Math.PI / 180;
+    const x = Math.cos(angle), y = Math.sin(angle);
+    function linear(c) {
+      const a = c * x, b = c * y;
+      const l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+      const m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+      const s = (lightness - 0.0894841775 * a - 1.291485548 * b) ** 3;
+      return [
+        4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+        -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+        -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
+      ];
+    }
+    let rgb = linear(chroma);
+    if (!inGamut(rgb)) {
+      let low = 0, high = Math.min(chroma, 0.4);
+      for (let i = 0;i < 20; i++) {
+        const mid = (low + high) / 2;
+        if (inGamut(linear(mid)))
+          low = mid;
+        else
+          high = mid;
+      }
+      rgb = linear(low);
+    }
+    return rgb.map(srgb);
+  }
+  function inGamut(rgb) {
+    return rgb.every((channel) => channel >= 0 && channel <= 1);
+  }
+  function glslOklch(lightness, chroma, hue) {
+    const rgb = oklch(lightness, chroma, hue);
+    return `vec3(${rgb.map((channel) => channel.toFixed(6)).join(",")})`;
+  }
+
   // src/material.js
   var defaults = {
-    color: [1, 1, 1],
+    color: oklch(1, 0, 0),
     size: 1,
     opacity: 1,
     emission: 1,
     sparkle: 1,
     sparkleSpeed: 1,
     falloff: 3.4,
-    baseColor: [0.57, 0.185, 0.062],
-    undersideColor: [0.155, 0.66, 0.74],
-    lightColor: [1, 0.59, 0.205],
-    highlightColor: [1, 0.868, 0.625],
-    sparkleColor: [0.85, 0.42, 0.14],
-    dustColor: [0.89, 0.29, 0.104],
-    dustLightColor: [1, 0.77, 0.44],
+    baseColor: oklch(0.49, 0.171, 36),
+    undersideColor: oklch(0.73, 0.13, 206),
+    lightColor: oklch(0.77, 0.18, 62),
+    highlightColor: oklch(0.91, 0.128, 90),
+    sparkleColor: oklch(0.69, 0.191, 49),
+    dustColor: oklch(0.635, 0.226, 34),
+    dustLightColor: oklch(0.855, 0.16, 83),
     ambient: 0.115,
     diffuse: 0.7,
     reflectivity: 1,
@@ -257,6 +301,8 @@ ${common}
 in vec2 uv;
 uniform int skyStyle;
 out vec4 color;
+// Keep the sky floor neutral. Mist, shafts and halos supply the color.
+const vec3 night=${glslOklch(0.08, 0, 0)};
 float mist(vec2 p){
   float sum=0., amp=.5;
   for(int i=0;i<5;i++){
@@ -277,59 +323,59 @@ void main(){
     float light=exp(-3.6*distance(ray,source));
     float shaft=(ray.x+.42)/max(.13,.62-ray.y);
     float shafts=mist(vec2(shaft*4.2+time*.053,ray.z+air*.13));
-    vec3 water=vec3(.006,.009,.036)+vec3(.014,.11,.17)*n;
-    water+=vec3(.07,.79,.88)*light*(.24+1.6*shafts*shafts);
-    water+=vec3(.38,.027,.08)*air*exp(-4.*distance(ray,normalize(vec3(.57,.16,-1.))));
+    vec3 water=night+${glslOklch(0.235, 0.062, 245)}*n;
+    water+=${glslOklch(0.82, 0.148, 211)}*light*(.24+1.6*shafts*shafts);
+    water+=${glslOklch(0.34, 0.136, 14)}*air*exp(-4.*distance(ray,normalize(vec3(.57,.16,-1.))));
     color=vec4(water*smoothstep(-.65,.13,ray.y),0.);
     return;
   }
   if(skyStyle==2){
     float h=ray.y+.088;
-    vec3 dusk=mix(vec3(.02,.04,.105),vec3(.73,.319,.21),exp(-5.2*abs(h)));
+    vec3 dusk=mix(${glslOklch(0.165, 0.066, 273)},${glslOklch(0.59, 0.187, 34)},exp(-5.2*abs(h)));
     vec3 toSun=normalize(vec3(0.,.13,0.)-eye);
     float halo=exp(-11.*length(ray-toSun))*(1.-smoothstep(.36,.74,scatter));
     dusk*=.35+.78*air;
-    dusk+=vec3(.94,.55,.22)*halo;
+    dusk+=${glslOklch(0.76, 0.18, 60)}*halo;
     // Successive ridges extend the grain field to the horizon.
     vec2 terrain=ray.xz*5.;
     for(int i=0;i<3;i++){
       float k=float(i);
       float ridge=mist(terrain+k*7.)*(.068+.02*k)-.025-.029*k;
-      vec3 far=mix(vec3(.28,.122,.118),vec3(.024,.038,.077),k*.46);
+      vec3 far=mix(${glslOklch(0.3, 0.102, 17)},${glslOklch(0.158, 0.046, 267)},k*.46);
       dusk=mix(dusk,far,1.-smoothstep(ridge-.004,ridge+.004,h));
     }
-    color=vec4(mix(vec3(.008,.014,.029),dusk,smoothstep(-.16,.01,h)),0.);
+    color=vec4(mix(night,dusk,smoothstep(-.16,.01,h)),0.);
     return;
   }
   if(skyStyle>=3){
-    vec3 colorA=vec3(.98,.38,.074), colorB=vec3(.128,.021,.008);
+    vec3 colorA=${glslOklch(0.704, 0.202, 45)}, colorB=${glslOklch(0.186, 0.072, 32)};
     vec3 source=normalize(-eye);
     float glow=.74*exp(-14.*length(ray-source));
     if(skyStyle==4){
-      colorB=vec3(.148,.005,.024);
+      colorB=${glslOklch(0.16, 0.045, 26)};
       glow*=.16;
     }else if(skyStyle==5){
-      colorA=vec3(1.,.43,.28);
-      colorB=vec3(.148,.012,.046);
+      colorA=${glslOklch(0.696, 0.214, 36)};
+      colorB=${glslOklch(0.17, 0.048, 26)};
       glow=exp(-4.1*distance(ray,normalize(vec3(.54,.33,-1.))));
     }else if(skyStyle==6){
-      colorA=vec3(1.,.415,.125);
-      colorB=vec3(.015,.174,.205);
+      colorA=${glslOklch(0.718, 0.196, 48)};
+      colorB=${glslOklch(0.31, 0.057, 215)};
       glow=exp(-4.6*distance(ray,normalize(vec3(.42,.42,-1.))));
     }
     if(skyStyle<=4)glow*=1.-smoothstep(.38,.73,scatter);
-    color=vec4(vec3(.006,.006,.018)+colorB*n*air+colorA*glow*(.44+1.85*air),0.);
+    color=vec4(night+colorB*n*air+colorA*glow*(.44+1.85*air),0.);
     return;
   }
-  vec3 col=mix(vec3(.009,.014,.037),vec3(.017,.15,.184),pow(n,1.7));
-  col+=vec3(.023,.124,.152)*air*exp(-6.*abs(ray.y+.07+n*.18));
+  vec3 col=mix(night,${glslOklch(0.285, 0.054, 220)},pow(n,1.7));
+  col+=${glslOklch(0.255, 0.046, 215)}*air*exp(-6.*abs(ray.y+.07+n*.18));
   vec3 light=normalize(vec3(.54,.47,-.89));
   float d=length(ray-light);
   float beam=mist(vec2((ray.x-ray.y*.81)*16.+time*.025,ray.y*1.8));
-  col+=vec3(.95,.58,.27)*exp(-4.*d)*(.21+.88*air+.9*beam);
-  col+=vec3(1.,.84,.58)*exp(-12.*d);
-  col+=vec3(.39,.115,.058)*pow(max(0.,dot(ray,normalize(vec3(-.9,-.1,-.55)))),5.)*n;
-  col+=vec3(.08,.16,.19)*pow(max(0.,dot(ray,normalize(vec3(.55,.45,.72)))),4.)*air;
+  col+=${glslOklch(0.76, 0.18, 60)}*exp(-4.*d)*(.21+.88*air+.9*beam);
+  col+=${glslOklch(0.895, 0.137, 89)}*exp(-12.*d);
+  col+=${glslOklch(0.37, 0.141, 31)}*pow(max(0.,dot(ray,normalize(vec3(-.9,-.1,-.55)))),5.)*n;
+  col+=${glslOklch(0.305, 0.058, 223)}*pow(max(0.,dot(ray,normalize(vec3(.55,.45,.72)))),4.)*air;
   col*=1.-.86*smoothstep(.06,.7,-ray.y);
   color=vec4(col,0.);
 }`;
@@ -538,7 +584,7 @@ void shadeSurface(vec3 surface,vec3 pos,vec3 axis,float field,float q,float drif
   tint=mix(tint,ash*(.17+.76*seed+glint)*(.54+field),airborne*.74);
   tint*=1.-smoothstep(.092,.23,age);
   float density=.90*(1.-smoothstep(.004,.06,drift));
-  vec3 base=hue*lum*.24*vein+vec3(.009,.013,.019);
+  vec3 base=hue*lum*.24*vein+${glslOklch(0.105, 0, 0)};
   particle(surface,pos,base,density,packedUntil,.89+seed*uMaterial.sizeVariation+glint*.83+airborne*.47,1.06+drift*.47);
 }`;
   var depth = `
@@ -602,6 +648,10 @@ void main(){
   c+=.64*sm*sm+.55*wide*wide+.13*wide;
   c*=1.12-.94*dot(uv-.5,uv-.5);
   c=min(c,vec3(.74))+.30*(1.-exp(-max(vec3(0.),c-.74)*3.33));
+  // Fade residual bloom to neutral in the deepest shadows. Use the brightest
+  // channel so saturated grains retain their color even at low luma.
+  float peak=max(c.r,max(c.g,c.b));
+  c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,smoothstep(.05,.15,peak));
   c+=.027*(hash(gl_FragCoord.xy+floor(time*12.))-.5);
   color=vec4(c,1.);
 }`;
@@ -2239,7 +2289,7 @@ void main(){
   float lift=smoothstep(.0,.054,age);
   tint+=gold*(.05+.51*pow(r,4.))*lift;
   tint*=1.-smoothstep(.06,.21,age);
-  particle(surface,pos,vec3(.008,.019,.028)+tint*.084,density,packedUntil,size,1.);
+  particle(surface,pos,${glslOklch(0.118, 0, 0)}+tint*.084,density,packedUntil,size,1.);
 }`;
 
   // src/scene.js
@@ -2250,11 +2300,11 @@ void main(){
       ...swimmingWhale,
       shedding: 1,
       material: particleMaterial({
-        baseColor: [0.68, 0.31, 0.112],
+        baseColor: oklch(0.575, 0.166, 46),
         ambient: 0.192,
         shininess: 42,
         sparkleExponent: 22,
-        sparkleColor: [1, 0.8, 0.46]
+        sparkleColor: oklch(0.88, 0.15, 88)
       })
     });
     const cloud = seedGeometry(350000, random);
@@ -2264,9 +2314,9 @@ void main(){
       count: 98000,
       position: [1.12, 1.135, -1.75],
       material: particleMaterial({
-        baseColor: [0.052, 0.19, 0.25],
-        lightColor: [1, 0.59, 0.215],
-        sparkleColor: [1, 0.76, 0.39],
+        baseColor: oklch(0.305, 0.069, 246),
+        lightColor: oklch(0.77, 0.18, 62),
+        sparkleColor: oklch(0.85, 0.16, 82),
         sparkleExponent: 18
       })
     });
@@ -2282,18 +2332,18 @@ void main(){
       });
     }
     const floor = environment(0, 350000, {
-      baseColor: [0.036, 0.22, 0.28],
-      lightColor: [0.79, 0.31, 0.103],
-      highlightColor: [1, 0.68, 0.37]
+      baseColor: oklch(0.36, 0.075, 223),
+      lightColor: oklch(0.63, 0.195, 40),
+      highlightColor: oklch(0.82, 0.166, 73)
     });
     const streams = environment(1, 151000, {
-      baseColor: [0.9, 0.14, 0.055],
-      lightColor: [1, 0.58, 0.205],
-      highlightColor: [0.07, 0.47, 0.58]
+      baseColor: oklch(0.62, 0.246, 28),
+      lightColor: oklch(0.775, 0.176, 63),
+      highlightColor: oklch(0.605, 0.116, 215)
     });
     const dust = environment(2, 39000, {
-      baseColor: [0.16, 0.45, 0.62],
-      lightColor: [1, 0.61, 0.27]
+      baseColor: oklch(0.56, 0.136, 243),
+      lightColor: oklch(0.78, 0.173, 64)
     });
     return [planet, whale, floor, streams, dust];
   }
@@ -2396,7 +2446,7 @@ vec3 pigment(vec3 n,float key,float edge){
     lum=.32+.42*pulse+.38*channel;
   }
   float glow=.48*max(0.,n.y)+.35*edge;
-  if(part==0.)hue+=vec3(.75,.27,.13)*(glow+.63*vein*vein);
+  if(part==0.)hue+=${glslOklch(0.6, 0.205, 33)}*(glow+.63*vein*vein);
   return hue*lum*pattern.y;
 }
 `;
@@ -2418,15 +2468,15 @@ vec3 pigment(vec3 n,float key,float edge){
       rotation: [0.19, 0, -0.97],
       shedding: 0.96,
       material: particleMaterial({
-        baseColor: [0.147, 0.004, 0.032],
-        lightColor: [0.94, 0.025, 0.105],
-        undersideColor: [0.01, 0.5, 0.57],
-        highlightColor: [1, 0.49, 0.21],
-        sparkleColor: [1, 0.32, 0.18],
+        baseColor: oklch(0.205, 0.084, 5),
+        lightColor: oklch(0.625, 0.256, 24),
+        undersideColor: oklch(0.625, 0.11, 202),
+        highlightColor: oklch(0.755, 0.186, 56),
+        sparkleColor: oklch(0.69, 0.23, 37),
         sparkleExponent: 30,
         shininess: 51,
-        dustColor: [0.63, 0.012, 0.024],
-        dustLightColor: [0.025, 0.6, 0.72]
+        dustColor: oklch(0.505, 0.207, 25),
+        dustLightColor: oklch(0.71, 0.13, 216)
       })
     });
     const dust = particleObject({
@@ -2436,8 +2486,8 @@ vec3 pigment(vec3 n,float key,float edge){
       packed: false,
       erodes: false,
       material: particleMaterial({
-        baseColor: [0.15, 0.012, 0.06],
-        lightColor: [0.035, 0.54, 0.66],
+        baseColor: oklch(0.225, 0.091, 357),
+        lightColor: oklch(0.645, 0.118, 218),
         sparkleExponent: 17
       })
     });
@@ -2570,11 +2620,11 @@ void main(){
       geometry: volumeGeometry([{ sample: arch, count: 401000, flip: true }], random),
       shedding: 1,
       material: particleMaterial({
-        baseColor: [0.019, 0.025, 0.06],
-        undersideColor: [0.1, 0.28, 0.36],
-        lightColor: [1, 0.48, 0.14],
-        dustColor: [0.12, 0.18, 0.25],
-        dustLightColor: [0.99, 0.54, 0.18],
+        baseColor: oklch(0.135, 0.046, 270),
+        undersideColor: oklch(0.4, 0.085, 237),
+        lightColor: oklch(0.739, 0.189, 52),
+        dustColor: oklch(0.32, 0.073, 253),
+        dustLightColor: oklch(0.765, 0.178, 61),
         sparkleExponent: 38,
         shininess: 75,
         reflectivity: 0.52,
@@ -2588,7 +2638,10 @@ void main(){
       vertex: sunVertex,
       count: 68000,
       position: [0, 0.13, 0],
-      material: particleMaterial({ lightColor: [1, 0.42, 0.062], highlightColor: [1, 0.81, 0.39] })
+      material: particleMaterial({
+        lightColor: oklch(0.705, 0.206, 45),
+        highlightColor: oklch(0.88, 0.174, 92)
+      })
     });
     const dust = particleObject({
       geometry,
@@ -2598,8 +2651,8 @@ void main(){
       packed: false,
       erodes: false,
       material: particleMaterial({
-        baseColor: [0.061, 0.27, 0.32],
-        lightColor: [0.8, 0.39, 0.083],
+        baseColor: oklch(0.395, 0.075, 217),
+        lightColor: oklch(0.67, 0.182, 52),
         sparkleExponent: 18
       })
     });
@@ -2611,7 +2664,10 @@ void main(){
       vertex: dunes,
       packed: false,
       erodes: false,
-      material: particleMaterial({ baseColor: [0.095, 0.21, 0.29], lightColor: [1, 0.51, 0.16] })
+      material: particleMaterial({
+        baseColor: oklch(0.34, 0.083, 245),
+        lightColor: oklch(0.76, 0.183, 59)
+      })
     });
   }
 
@@ -2725,7 +2781,7 @@ void main(){
       }
     };
   }
-  function dust(count = 37000, baseColor = [0.055, 0.19, 0.28], lightColor = [1, 0.48, 0.15]) {
+  function dust(count = 37000, baseColor = oklch(0.33, 0.082, 249), lightColor = oklch(0.725, 0.193, 49)) {
     return particleObject({
       geometry: seedGeometry(count, seededRandom(423)),
       vertex: world,
@@ -2905,7 +2961,7 @@ void main(){
     const voidCore = particleObject({
       geometry: surfaceGeometry([sphere([0, 0, 0], horizon * gravitationalRadius, 46000)]),
       additive: false,
-      material: particleMaterial({ color: [0, 0, 0], size: 1.22 })
+      material: particleMaterial({ color: oklch(0, 0, 0), size: 1.22 })
     });
     const rotation = [-0.94, 0, 0.1];
     function flow(vertex, lookup, count, seed, baseColor, lightColor) {
@@ -2919,9 +2975,9 @@ void main(){
         material: particleMaterial({ baseColor, lightColor })
       });
     }
-    const disk = flow(diskVertex, trajectory(), 1024000, 527, [0.82, 0.006, 0.048], [1, 0.62, 0.16]);
-    const jets = flow(jetVertex, jetTrajectory(), 82000, 241, [0.08, 0.42, 1], [0.48, 0.82, 1]);
-    const background = dust(61000, [0.13, 0.024, 0.079], [0.97, 0.28, 0.123]);
+    const disk = flow(diskVertex, trajectory(), 1024000, 527, oklch(0.58, 0.24, 25), oklch(0.805, 0.17, 72));
+    const jets = flow(jetVertex, jetTrajectory(), 82000, 241, oklch(0.56, 0.25, 264), oklch(0.8, 0.14, 230));
+    const background = dust(61000, oklch(0.2, 0.06, 23), oklch(0.668, 0.233, 35));
     background.scale = 4;
     return [voidCore, disk, jets, background];
   }
@@ -3043,12 +3099,12 @@ vec3 pigment(vec3 n,float key,float edge){
       scale: cruiser ? 0.86 : 1,
       rotation: cruiser ? [0.58, 0.69, 0.18] : [0.24, 0.35, 0.29],
       material: {
-        baseColor: [0.132, 0.003, 0.02],
-        lightColor: [0.87, 0.035, 0.085],
-        undersideColor: [0.068, 0.117, 0.17],
-        highlightColor: [1, 0.53, 0.145],
-        dustColor: [0.62, 0.002, 0.018],
-        sparkleColor: [1, 0.45, 0.21],
+        baseColor: oklch(0.19, 0.078, 12),
+        lightColor: oklch(0.611, 0.25, 27),
+        undersideColor: oklch(0.26, 0.066, 256),
+        highlightColor: oklch(0.766, 0.18, 61),
+        dustColor: oklch(0.505, 0.208, 23),
+        sparkleColor: oklch(0.74, 0.194, 53),
         size: density < 1 ? 2.05 : 1.27
       }
     });
@@ -3073,7 +3129,10 @@ vec3 pigment(vec3 n,float key,float edge){
       vertex: orrery,
       scale: 1.9,
       position: [-2.2, 1.1, -2.6],
-      material: particleMaterial({ baseColor: [0.05, 0.105, 0.24], lightColor: [0.135, 0.79, 0.93] })
+      material: particleMaterial({
+        baseColor: oklch(0.25, 0.107, 265),
+        lightColor: oklch(0.81, 0.15, 214)
+      })
     });
     return [ship(true), planet, dust()];
   }
@@ -3145,13 +3204,13 @@ vec3 pigment(vec3 n,float key,float edge){
       material: {
         size: 4.8,
         emission: 0.97,
-        lightColor: [1, 0.39, 0.055],
-        highlightColor: [1, 0.76, 0.32]
+        lightColor: oklch(0.71, 0.2, 46),
+        highlightColor: oklch(0.87, 0.173, 89)
       }
     });
     const star = sculpture([sphere([0, 0, 0], 0.086, 17000, 1, 1.32)], {
       shedding: 0.13,
-      material: { highlightColor: [1, 0.75, 0.35] }
+      material: { highlightColor: oklch(0.87, 0.173, 89) }
     });
     const tracery = [];
     for (let i = 0;i < 10; i++) {
@@ -3164,9 +3223,9 @@ vec3 pigment(vec3 n,float key,float edge){
     const dial = sculpture(tracery, {
       packed: false,
       shedding: 0,
-      material: { emission: 0.79, highlightColor: [1, 0.38, 0.06] }
+      material: { emission: 0.79, highlightColor: oklch(0.697, 0.207, 43) }
     });
-    return [cage, star, dial, dust(62000, [0.14, 0.034, 0.009], [1, 0.45, 0.053])];
+    return [cage, star, dial, dust(62000, oklch(0.207, 0.079, 31), oklch(0.75, 0.184, 56))];
   }
   function lattice() {
     const truss = [];
@@ -3203,7 +3262,7 @@ vec3 pigment(vec3 n,float key,float edge){
         motion: sweep,
         palette: gold,
         shedding: 0.05,
-        material: { lightColor: [1, 0.42, 0.075], size: 2.12, emission: 1.32 }
+        material: { lightColor: oklch(0.719, 0.196, 48), size: 2.12, emission: 1.32 }
       }),
       dust(48000)
     ];
@@ -3254,10 +3313,10 @@ vec3 orient(vec3 n,float t){
     return shade*pattern.y*(.41+.38*fold+.22*edge);
   }`,
         material: {
-          baseColor: [0.16, 0.002, 0.041],
-          lightColor: [0.97, 0.013, 0.064],
-          highlightColor: [1, 0.59, 0.19],
-          dustColor: [0.45, 0.01, 0.03],
+          baseColor: oklch(0.205, 0.084, 22),
+          lightColor: oklch(0.628, 0.258, 27),
+          highlightColor: oklch(0.825, 0.172, 79),
+          dustColor: oklch(0.415, 0.17, 20),
           size: 1.22
         }
       }),
@@ -3278,7 +3337,7 @@ vec3 orient(vec3 n,float t){
     return sculpture(patches, {
       packed: false,
       shedding: 0,
-      material: { highlightColor: [1, 0.53, 0.167], emission: 0.79 }
+      material: { highlightColor: oklch(0.768, 0.182, 61), emission: 0.79 }
     });
   }
   function spire() {
@@ -3299,7 +3358,11 @@ vec3 orient(vec3 n,float t){
       }
     };
     const needle = sculpture([stone], {
-      material: { baseColor: [0.046, 0.128, 0.192], lightColor: [1, 0.75, 0.41], size: 1.14 },
+      material: {
+        baseColor: oklch(0.27, 0.072, 252),
+        lightColor: oklch(0.85, 0.163, 83),
+        size: 1.14
+      },
       shedding: 0.39,
       position: [-0.1, 0, 0]
     });

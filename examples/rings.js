@@ -1,3 +1,4 @@
+import { oklch } from "../src/color.js"
 import { particleObject, surfaceGeometry } from "../src/particles.js"
 import { particleMaterial } from "../src/material.js"
 
@@ -16,9 +17,9 @@ export function rings() {
   ])
   const copper = particleMaterial({ reflectivity: 1.5, shininess: 36, sparkle: 1.3 })
   const frost = particleMaterial({
-    baseColor: [0.08, 0.24, 0.38],
-    lightColor: [0.48, 0.82, 1],
-    highlightColor: [0.9, 1, 1],
+    baseColor: oklch(0.385, 0.11, 255),
+    lightColor: oklch(0.8, 0.14, 230),
+    highlightColor: oklch(0.971, 0.048, 193),
     reflectivity: 0.25,
     sparkle: 0.15,
   })

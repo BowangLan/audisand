@@ -1,3 +1,4 @@
+import { glslOklch } from "./color.js"
 import { common, project, windField } from "./shaders.js"
 
 export const world = `#version 300 es
@@ -120,5 +121,5 @@ void main(){
   float lift=smoothstep(.0,.054,age);
   tint+=gold*(.05+.51*pow(r,4.))*lift;
   tint*=1.-smoothstep(.06,.21,age);
-  particle(surface,pos,vec3(.008,.019,.028)+tint*.084,density,packedUntil,size,1.);
+  particle(surface,pos,${glslOklch(0.118, 0, 0)}+tint*.084,density,packedUntil,size,1.);
 }`

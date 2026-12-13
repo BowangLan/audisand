@@ -1,3 +1,4 @@
+import { oklch } from "./color.js"
 import { sandWhale } from "./sand.js"
 import { bedVertex } from "./sand-shaders.js"
 import { particleObject, seededRandom, seedGeometry } from "./particles.js"
@@ -12,11 +13,11 @@ export function audisand() {
     ...swimmingWhale,
     shedding: 1,
     material: particleMaterial({
-      baseColor: [0.68, 0.31, 0.112],
+      baseColor: oklch(0.575, 0.166, 46),
       ambient: 0.192,
       shininess: 42,
       sparkleExponent: 22,
-      sparkleColor: [1, 0.8, 0.46],
+      sparkleColor: oklch(0.88, 0.15, 88),
     }),
   })
 
@@ -28,9 +29,9 @@ export function audisand() {
     count: 98000,
     position: [1.12, 1.135, -1.75],
     material: particleMaterial({
-      baseColor: [0.052, 0.19, 0.25],
-      lightColor: [1, 0.59, 0.215],
-      sparkleColor: [1, 0.76, 0.39],
+      baseColor: oklch(0.305, 0.069, 246),
+      lightColor: oklch(0.77, 0.18, 62),
+      sparkleColor: oklch(0.85, 0.16, 82),
       sparkleExponent: 18,
     }),
   })
@@ -47,18 +48,18 @@ export function audisand() {
     })
   }
   const floor = environment(0, 350000, {
-    baseColor: [0.036, 0.22, 0.28],
-    lightColor: [0.79, 0.31, 0.103],
-    highlightColor: [1, 0.68, 0.37],
+    baseColor: oklch(0.36, 0.075, 223),
+    lightColor: oklch(0.63, 0.195, 40),
+    highlightColor: oklch(0.82, 0.166, 73),
   })
   const streams = environment(1, 151000, {
-    baseColor: [0.9, 0.14, 0.055],
-    lightColor: [1, 0.58, 0.205],
-    highlightColor: [0.07, 0.47, 0.58],
+    baseColor: oklch(0.62, 0.246, 28),
+    lightColor: oklch(0.775, 0.176, 63),
+    highlightColor: oklch(0.605, 0.116, 215),
   })
   const dust = environment(2, 39000, {
-    baseColor: [0.16, 0.45, 0.62],
-    lightColor: [1, 0.61, 0.27],
+    baseColor: oklch(0.56, 0.136, 243),
+    lightColor: oklch(0.78, 0.173, 64),
   })
   return [planet, whale, floor, streams, dust]
 }

@@ -1,3 +1,4 @@
+import { oklch, glslOklch } from "./color.js"
 import { particleMaterial } from "./material.js"
 import { particleObject, volumeGeometry, seededRandom, seedGeometry } from "./particles.js"
 import { volumeShaders } from "./swarm.js"
@@ -101,7 +102,7 @@ vec3 pigment(vec3 n,float key,float edge){
     lum=.32+.42*pulse+.38*channel;
   }
   float glow=.48*max(0.,n.y)+.35*edge;
-  if(part==0.)hue+=vec3(.75,.27,.13)*(glow+.63*vein*vein);
+  if(part==0.)hue+=${glslOklch(0.6, 0.205, 33)}*(glow+.63*vein*vein);
   return hue*lum*pattern.y;
 }
 `
@@ -124,15 +125,15 @@ export function jellyfish() {
     rotation: [0.19, 0, -0.97],
     shedding: 0.96,
     material: particleMaterial({
-      baseColor: [0.147, 0.004, 0.032],
-      lightColor: [0.94, 0.025, 0.105],
-      undersideColor: [0.01, 0.5, 0.57],
-      highlightColor: [1, 0.49, 0.21],
-      sparkleColor: [1, 0.32, 0.18],
+      baseColor: oklch(0.205, 0.084, 5),
+      lightColor: oklch(0.625, 0.256, 24),
+      undersideColor: oklch(0.625, 0.11, 202),
+      highlightColor: oklch(0.755, 0.186, 56),
+      sparkleColor: oklch(0.69, 0.23, 37),
       sparkleExponent: 30,
       shininess: 51,
-      dustColor: [0.63, 0.012, 0.024],
-      dustLightColor: [0.025, 0.6, 0.72],
+      dustColor: oklch(0.505, 0.207, 25),
+      dustLightColor: oklch(0.71, 0.13, 216),
     }),
   })
   const dust = particleObject({
@@ -142,8 +143,8 @@ export function jellyfish() {
     packed: false,
     erodes: false,
     material: particleMaterial({
-      baseColor: [0.15, 0.012, 0.06],
-      lightColor: [0.035, 0.54, 0.66],
+      baseColor: oklch(0.225, 0.091, 357),
+      lightColor: oklch(0.645, 0.118, 218),
       sparkleExponent: 17,
     }),
   })

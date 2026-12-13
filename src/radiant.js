@@ -1,3 +1,4 @@
+import { oklch } from "./color.js"
 import { dust, line, mix, ring, sculpture, sphere, tau } from "./sculpture.js"
 
 // Twelve vertices, thirty edges, twenty faces. Connect adjacent face
@@ -67,13 +68,13 @@ export function radiant() {
     material: {
       size: 4.8,
       emission: 0.97,
-      lightColor: [1, 0.39, 0.055],
-      highlightColor: [1, 0.76, 0.32],
+      lightColor: oklch(0.71, 0.2, 46),
+      highlightColor: oklch(0.87, 0.173, 89),
     },
   })
   const star = sculpture([sphere([0, 0, 0], 0.086, 17000, 1, 1.32)], {
     shedding: 0.13,
-    material: { highlightColor: [1, 0.75, 0.35] },
+    material: { highlightColor: oklch(0.87, 0.173, 89) },
   })
   const tracery = []
   for (let i = 0; i < 10; i++) {
@@ -85,9 +86,9 @@ export function radiant() {
   const dial = sculpture(tracery, {
     packed: false,
     shedding: 0,
-    material: { emission: 0.79, highlightColor: [1, 0.38, 0.06] },
+    material: { emission: 0.79, highlightColor: oklch(0.697, 0.207, 43) },
   })
-  return [cage, star, dial, dust(62000, [0.14, 0.034, 0.009], [1, 0.45, 0.053])]
+  return [cage, star, dial, dust(62000, oklch(0.207, 0.079, 31), oklch(0.75, 0.184, 56))]
 }
 
 // A gallery of linked, braced tetrahedra. Alternate rows shift by half a
@@ -130,7 +131,7 @@ export function lattice() {
       motion: sweep,
       palette: gold,
       shedding: 0.05,
-      material: { lightColor: [1, 0.42, 0.075], size: 2.12, emission: 1.32 },
+      material: { lightColor: oklch(0.719, 0.196, 48), size: 2.12, emission: 1.32 },
     }),
     dust(48000),
   ]

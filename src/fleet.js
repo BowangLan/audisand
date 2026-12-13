@@ -1,3 +1,4 @@
+import { oklch } from "./color.js"
 import { dust, ring, sculpture, sphere, tau } from "./sculpture.js"
 import { orrery } from "./environment.js"
 import { particleObject, seedGeometry } from "./particles.js"
@@ -125,12 +126,12 @@ function ship(cruiser, density = 1) {
     scale: cruiser ? 0.86 : 1,
     rotation: cruiser ? [0.58, 0.69, 0.18] : [0.24, 0.35, 0.29],
     material: {
-      baseColor: [0.132, 0.003, 0.02],
-      lightColor: [0.87, 0.035, 0.085],
-      undersideColor: [0.068, 0.117, 0.17],
-      highlightColor: [1, 0.53, 0.145],
-      dustColor: [0.62, 0.002, 0.018],
-      sparkleColor: [1, 0.45, 0.21],
+      baseColor: oklch(0.19, 0.078, 12),
+      lightColor: oklch(0.611, 0.25, 27),
+      undersideColor: oklch(0.26, 0.066, 256),
+      highlightColor: oklch(0.766, 0.18, 61),
+      dustColor: oklch(0.505, 0.208, 23),
+      sparkleColor: oklch(0.74, 0.194, 53),
       size: density < 1 ? 2.05 : 1.27,
     },
   })
@@ -155,7 +156,10 @@ export function jumpship() {
     vertex: orrery,
     scale: 1.9,
     position: [-2.2, 1.1, -2.6],
-    material: particleMaterial({ baseColor: [0.05, 0.105, 0.24], lightColor: [0.135, 0.79, 0.93] }),
+    material: particleMaterial({
+      baseColor: oklch(0.25, 0.107, 265),
+      lightColor: oklch(0.81, 0.15, 214),
+    }),
   })
   return [ship(true), planet, dust()]
 }

@@ -1,5 +1,6 @@
 // Build sculptures from sampled patches, lines and rings. The geometry stays
 // in material coordinates so a moving structure can erode and reform.
+import { oklch } from "./color.js"
 import { seededRandom, seedGeometry, particleObject, surfaceGeometry } from "./particles.js"
 import { particleMaterial } from "./material.js"
 import { volumeShaders } from "./swarm.js"
@@ -53,7 +54,11 @@ export function sphere(center, radius, count, ink = 0, brightness = 1, weight = 
     },
   }
 }
-export function dust(count = 37000, baseColor = [0.055, 0.19, 0.28], lightColor = [1, 0.48, 0.15]) {
+export function dust(
+  count = 37000,
+  baseColor = oklch(0.33, 0.082, 249),
+  lightColor = oklch(0.725, 0.193, 49),
+) {
   return particleObject({
     geometry: seedGeometry(count, seededRandom(423)),
     vertex: world,

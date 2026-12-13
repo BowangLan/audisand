@@ -1,3 +1,4 @@
+import { oklch } from "./color.js"
 import { dust, line, ring, sculpture, sphere, tau } from "./sculpture.js"
 import { duneField } from "./sun-arch.js"
 import { seedGeometry } from "./particles.js"
@@ -57,10 +58,10 @@ export function standard() {
     return shade*pattern.y*(.41+.38*fold+.22*edge);
   }`,
         material: {
-          baseColor: [0.16, 0.002, 0.041],
-          lightColor: [0.97, 0.013, 0.064],
-          highlightColor: [1, 0.59, 0.19],
-          dustColor: [0.45, 0.01, 0.03],
+          baseColor: oklch(0.205, 0.084, 22),
+          lightColor: oklch(0.628, 0.258, 27),
+          highlightColor: oklch(0.825, 0.172, 79),
+          dustColor: oklch(0.415, 0.17, 20),
           size: 1.22,
         },
       },
@@ -82,7 +83,7 @@ function dial(center, radius) {
   return sculpture(patches, {
     packed: false,
     shedding: 0,
-    material: { highlightColor: [1, 0.53, 0.167], emission: 0.79 },
+    material: { highlightColor: oklch(0.768, 0.182, 61), emission: 0.79 },
   })
 }
 export function spire() {
@@ -105,7 +106,11 @@ export function spire() {
     },
   }
   const needle = sculpture([stone], {
-    material: { baseColor: [0.046, 0.128, 0.192], lightColor: [1, 0.75, 0.41], size: 1.14 },
+    material: {
+      baseColor: oklch(0.27, 0.072, 252),
+      lightColor: oklch(0.85, 0.163, 83),
+      size: 1.14,
+    },
     shedding: 0.39,
     position: [-0.1, 0, 0],
   })
