@@ -20,7 +20,7 @@ float defocus(float distance){
   return max(0.,delta-.012*aperture)*56./aperture;
 }
 // Allow glints to overlap nearby grains without losing the far-side shadow.
-// Only the shadow pass uses this bias. Lens picking reads actual grain depths.
+// Only the shadow pass uses this bias. Lens picking reads actual surface depths.
 const float shadowBias=.105;
 float surfaceBlur(float depth){
   return depth>59.?0.:defocus(max(.03,depth-shadowBias))*res.y/900.;
@@ -84,7 +84,7 @@ void project(vec3 p){
 void grain(vec3 p,float size,float strength){
   project(p);
   float scale=res.y/900.;
-  // Measure grain centers when picking, independently of their bokeh discs.
+  // Loose grains are picked at their centers, independently of their bokeh.
   if(picking){
     gl_PointSize=clamp(2.2*scale,1.5,4.);
     blur=0.;
@@ -160,24 +160,22 @@ float erode(inout vec3 pos, vec3 material, vec3 n, float start, vec3 rnd){
 
 // Depth only belongs to the packed parts of a sculpture. The core disc
 // sits slightly behind its glint, so neighboring grains can catch light.
-void particle(vec3 pos,vec3 shade,float density,float size,float strength){
-  vec3 p=camera(pos);
-  if(core){
-    if(density<=.001){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
-    project(p);
-    gl_Position.z+=.06*(1.-p.z/(p.z-shadowBias));
-    // Cover the increasing gaps between projected grain centers at macro
-    // scale. Keep the much smaller, variable-size glints independent.
-    float closeUp=1.-smoothstep(.65,2.4,-p.z);
-    float footprint=mix(size*12.,22.,closeUp);
-    gl_PointSize=clamp(footprint*res.y/(-900.*p.z),1.45,44.);
-    tint=shade;
-    blur=density*mix(1.,.82,closeUp);
-  }else{
-    // Dim grains on a planet’s night side still count for focus.
-    if(picking && density>.02)tint+=vec3(.03);
-    grain(p,size,strength);
+void particle(vec3 surface,vec3 pos,vec3 shade,float density,float size,float strength){
+  if(!core && !(picking && density>.5)){
+    grain(camera(pos),size,strength);
+    return;
   }
+  if(density<=.001){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
+  vec3 p=camera(surface);
+  project(p);
+  // Pick the same area the packed surface covers, even on its dark side.
+  // At macro scale, gaps between glints would otherwise expose the far side.
+  float closeUp=1.-smoothstep(.65,2.4,-p.z);
+  float footprint=mix(size*12.,22.,closeUp);
+  gl_PointSize=clamp(footprint*res.y/(-900.*p.z),1.45,44.);
+  if(core)gl_Position.z+=.06*(1.-p.z/(p.z-shadowBias));
+  tint=picking?vec3(1.):shade;
+  blur=picking?0.:density*mix(1.,.82,closeUp);
 }
 `
 
@@ -262,7 +260,7 @@ void main(){
   tint*=1.-smoothstep(.092,.23,age);
   float density=.90*(1.-smoothstep(.006,.048,age))*(1.-smoothstep(.004,.06,drift));
   vec3 base=hue*lum*.24*vein+vec3(.009,.013,.019);
-  particle(core?surface:pos,base,density,.89+seed*.94+glint*.83+airborne*.47,1.06+drift*.47);
+  particle(surface,pos,base,density,.89+seed*.94+glint*.83+airborne*.47,1.06+drift*.47);
 }`
 
 export const world = `#version 300 es
@@ -333,7 +331,7 @@ void main(){
   vec3 center=vec3(1.12,1.135,-1.75);
   vec2 radial=vec2(cos(a),sin(a));
   vec3 gold=vec3(1.,.59,.215);
-  vec3 pos,n;
+  vec3 surface,pos,n;
   float size,density;
   float flicker=.6+.4*sin(20.*r+time*1.5);
   if(gl_VertexID<82000){
@@ -350,6 +348,7 @@ void main(){
     n.xz=rot(.042*time)*n.xz;
     float band=noise(vec2(y*10.+local.x*1.7,local.z*2.));
     float shed=pow(q,22.)*(.05+.24*band);
+    surface=center+n*radius;
     pos=center+n*radius*(1.+.021*(r-.5)+shed);
     pos.x-=wind*shed*radius;
     float light=max(0.,dot(n,normalize(vec3(.84,.61,-.49))));
@@ -370,6 +369,7 @@ void main(){
     n=vec3(radial,0.);
     pos=center+n*(radius+(r-.5)*.009);
     pos.z+=y*.006;
+    surface=pos;
     size=1.15+r;
     density=0.;
     tint=gold*(.17+.46*r*r)*(.59+.41*sin(a*3.-time*.18))*(.64+flicker);
@@ -380,7 +380,7 @@ void main(){
   float lift=smoothstep(.0,.054,age);
   tint+=gold*(.05+.51*pow(r,4.))*lift;
   tint*=1.-smoothstep(.06,.21,age);
-  particle(pos,vec3(.008,.019,.028)+tint*.084,density*(1.-smoothstep(.0,.04,age)),size,1.);
+  particle(surface,pos,vec3(.008,.019,.028)+tint*.084,density*(1.-smoothstep(.0,.04,age)),size,1.);
 }`
 
 // Inverse of the perspective depth mapping used by project().
