@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Audisand</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#f0d4a6;--pad:clamp(16px,3vw,54px)}
+body{margin:0;color:#f8eddb;background:#070f17;font:14px "Avenir Next",Avenir,"Helvetica Neue",sans-serif;overflow:hidden;user-select:none}
+canvas{width:100%;height:100%;position:fixed;inset:0;touch-action:none;cursor:grab;-webkit-touch-callout:none}
+canvas:active{cursor:grabbing}
+canvas.sweep{cursor:crosshair}
+header,footer{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding-inline:var(--pad);pointer-events:none;transition:opacity .24s}
+header{top:0;padding-top:max(20px,env(safe-area-inset-top),2.2vw);padding-bottom:48px;background:linear-gradient(#03091060,transparent)}
+footer{bottom:0;padding-bottom:max(20px,env(safe-area-inset-bottom),2.2vw);padding-top:58px;background:linear-gradient(transparent,#04091291)}
+body.quiet :is(header,footer):not(:has(:focus-visible)){opacity:0}
+body.quiet canvas:not(:active){cursor:none}
+.wordmark,nav,button,.hint{display:flex;align-items:center}
+.wordmark{gap:13px;font-size:13px;font-weight:500;letter-spacing:.4em}
+.wordmark svg{width:37px;height:37px;color:var(--gold);stroke-width:1.1}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+nav{gap:6px;pointer-events:auto;margin-inline:-10px}
+button{border:0;background:transparent;color:inherit;font:inherit;padding:0 11px;height:44px;justify-content:center;gap:12px;cursor:pointer;pointer-events:auto;text-shadow:0 1px 5px #090c13;transition:color .18s,opacity .18s}
+button:focus-visible,input:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
+button:active{opacity:.65}
+button[aria-pressed=true] .off,button[aria-pressed=false] .on,[hidden]{display:none}
+@media(hover:hover){button:hover{color:var(--gold)}}
+.hint{gap:16px;color:#ece3d4cd;font-size:12px;letter-spacing:.05em;position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;text-shadow:0 1px 3px #07111e}
+.hint i{display:block;width:3px;height:3px;border-radius:50%;background:var(--gold)}
+.touch{display:none}
+#dissolve{gap:8px;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+#dissolve svg{width:22px;color:var(--gold)}
+#dissolve.return svg{transform:scaleX(-1)}
+@media(max-width:360px){#dissolve{font-size:10px;padding-inline:4px;gap:4px}#adjust{gap:4px;font-size:10px}}
+#adjust{font-size:12px;letter-spacing:.15em;text-transform:uppercase;margin-right:-10px}
+#panel{position:absolute;bottom:calc(100% - 39px);right:var(--pad);width:min(282px,100% - 2 * var(--pad));padding:22px 24px 14px;background:#091319ef;border:1px solid #ecd8b437;pointer-events:auto;max-height:calc(100dvh - 115px);overflow:auto}
+label{display:flex;justify-content:space-between;align-items:center;font-size:13px;letter-spacing:.04em}
+output{font-variant-numeric:tabular-nums;color:var(--gold)}
+input{margin:7px 0 14px;width:100%;height:24px;appearance:none;background:linear-gradient(#dfc59994,#dfc59994) no-repeat center/100% 1px;cursor:pointer}
+input::-webkit-slider-thumb{appearance:none;background:var(--gold);height:11px;width:11px;border-radius:50%}
+input::-moz-range-thumb{background:var(--gold);border:0;height:11px;width:11px;border-radius:50%}
+#default{font-size:12px;letter-spacing:.06em;width:100%;color:var(--gold);border-top:1px solid #ecd8b437}
+#reticle{position:fixed;pointer-events:none;color:var(--gold);transform:translate(-50%,-50%);filter:drop-shadow(0 1px 3px #03070a);width:42px;height:42px;stroke-width:.85}
+.lens{margin-bottom:17px;border-bottom:1px solid #ecd8b437}
+.lens-heading{display:flex;align-items:center;justify-content:space-between;margin:-5px 0 12px;letter-spacing:.16em;font-size:11px;color:var(--gold);text-transform:uppercase}
+#auto{font-size:12px;height:32px;padding:0;gap:7px;color:#dfd8cc}
+#auto::before{content:"";width:7px;height:7px;border:1px solid var(--gold);border-radius:50%}
+#auto[aria-pressed=true]::before{background:var(--gold)}
+#notice{position:fixed;top:45%;left:10%;width:80%;text-align:center}
+@media(pointer:coarse){.touch{display:inline}.mouse{display:none}}
+@media(max-width:1060px){.hint{gap:10px;letter-spacing:0;font-size:11px}}
+@media(max-width:910px){.hint{bottom:calc(82px + env(safe-area-inset-bottom));gap:9px;font-size:11px;letter-spacing:0}footer:has(#panel:not([hidden])) .hint{display:none}.wordmark{font-size:11px;gap:9px}.wordmark svg{width:30px}nav{gap:0}}
+@media(max-width:420px){.hint{gap:6px;font-size:10px}}
+@media(max-width:365px){.hint i:nth-of-type(2),.hint span:nth-of-type(3),.hint span:nth-of-type(4){display:none}}
+@media(max-height:420px){.hint{display:none}}
+@media(prefers-reduced-motion:reduce){header,footer,button{transition:none}}
+</style>
+<canvas aria-label="A whale sculpted from drifting sand. Click or tap to focus. Use the arrow keys to orbit, plus and minus to zoom, and R to reset the view."></canvas>
+<header>
+  <div class="wordmark">
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="15"/><ellipse cx="20" cy="20" rx="21" ry="6" transform="rotate(-38 20 20)"/>
+      <path d="M20 1v38M13 20h14"/><circle cx="20" cy="20" r="2.5" fill="currentColor"/>
+    </svg>AUDISAND
+  </div>
+  <nav aria-label="Viewing options">
+    <button id="audio" aria-label="Ambient sound" aria-pressed="false" title="Ambient sound">
+      <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
+    </button>
+    <button id="full" aria-label="Fullscreen" title="Fullscreen (F)" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path class="off" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><path class="on" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></svg>
+    </button>
+  </nav>
+</header>
+<footer>
+  <nav aria-label="Scene controls">
+    <button id="play" aria-label="Pause" title="Pause (Space)" aria-pressed="true">
+      <svg viewBox="0 0 24 24"><path class="on" stroke-width="2.4" d="M8 5v14m8-14v14"/><path class="off" fill="currentColor" d="m7 4 12 8-12 8z"/></svg>
+    </button>
+    <button id="reset" aria-label="Reset view" title="Reset view (R)">
+      <svg viewBox="0 0 24 24"><path d="M4 4v6h6m-6 0a8.3 8.3 0 1 1 1 7"/></svg>
+    </button>
+    <button id="dissolve" title="Dissolve in the wind (W)">
+      <svg viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-2.8-4M2 12h17a2.5 2.5 0 1 0 0-5M5 16h9a2.75 2.75 0 1 1-2.6 3.7"/></svg>
+      <span>Dissolve</span>
+    </button>
+  </nav>
+  <div class="hint"><span class="mouse">Click to focus</span><span class="touch">Tap to focus</span><i></i>Drag to orbit<i></i><span class="mouse">Scroll to zoom</span><span class="touch">Pinch to zoom</span><i></i>Hold to scatter</div>
+  <button id="adjust" aria-expanded="false" aria-controls="panel">
+    <svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>Adjust
+  </button>
+  <section id="panel" aria-label="Adjust the scene" hidden>
+    <div class="lens">
+      <div class="lens-heading">Lens<button id="auto" aria-pressed="true" title="Follow the camera’s orbit center (A)">Auto focus</button></div>
+      <label for="focus">Focus distance <output for="focus"></output></label>
+      <input id="focus" type="range" min="0" max="1000" step="1" aria-description="Manual distance from the camera in scene units">
+      <label for="aperture">Aperture <output for="aperture"></output></label>
+      <input id="aperture" type="range" min="0" max="9" value="5" aria-description="Wider apertures give a shallower depth of field">
+    </div>
+    <label for="scatter">Dispersal <output for="scatter"></output></label>
+    <input id="scatter" type="range" min="0" max="100" value="0">
+    <label for="wind">Wind <output for="wind"></output></label>
+    <input id="wind" type="range" min="-100" max="100" value="45">
+    <label for="speed">Motion speed <output for="speed"></output></label>
+    <input id="speed" type="range" min="10" max="200" step="5" value="100">
+    <button id="default">Restore defaults</button>
+  </section>
+</footer>
+<svg id="reticle" viewBox="0 0 36 36" hidden aria-hidden="true"><path d="M3 12V3h9m12 0h9v9m0 12v9h-9m-12 0H3v-9"/><circle cx="18" cy="18" r="1.5"/></svg>
+<div id="notice" role="status" hidden></div>
+<script>/* bundle */</script>
+</html>

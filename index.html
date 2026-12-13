@@ -1,0 +1,1354 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Audisand</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#f0d4a6;--pad:clamp(16px,3vw,54px)}
+body{margin:0;color:#f8eddb;background:#070f17;font:14px "Avenir Next",Avenir,"Helvetica Neue",sans-serif;overflow:hidden;user-select:none}
+canvas{width:100%;height:100%;position:fixed;inset:0;touch-action:none;cursor:grab;-webkit-touch-callout:none}
+canvas:active{cursor:grabbing}
+canvas.sweep{cursor:crosshair}
+header,footer{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding-inline:var(--pad);pointer-events:none;transition:opacity .24s}
+header{top:0;padding-top:max(20px,env(safe-area-inset-top),2.2vw);padding-bottom:48px;background:linear-gradient(#03091060,transparent)}
+footer{bottom:0;padding-bottom:max(20px,env(safe-area-inset-bottom),2.2vw);padding-top:58px;background:linear-gradient(transparent,#04091291)}
+body.quiet :is(header,footer):not(:has(:focus-visible)){opacity:0}
+body.quiet canvas:not(:active){cursor:none}
+.wordmark,nav,button,.hint{display:flex;align-items:center}
+.wordmark{gap:13px;font-size:13px;font-weight:500;letter-spacing:.4em}
+.wordmark svg{width:37px;height:37px;color:var(--gold);stroke-width:1.1}
+svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
+nav{gap:6px;pointer-events:auto;margin-inline:-10px}
+button{border:0;background:transparent;color:inherit;font:inherit;padding:0 11px;height:44px;justify-content:center;gap:12px;cursor:pointer;pointer-events:auto;text-shadow:0 1px 5px #090c13;transition:color .18s,opacity .18s}
+button:focus-visible,input:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
+button:active{opacity:.65}
+button[aria-pressed=true] .off,button[aria-pressed=false] .on,[hidden]{display:none}
+@media(hover:hover){button:hover{color:var(--gold)}}
+.hint{gap:16px;color:#ece3d4cd;font-size:12px;letter-spacing:.05em;position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;text-shadow:0 1px 3px #07111e}
+.hint i{display:block;width:3px;height:3px;border-radius:50%;background:var(--gold)}
+.touch{display:none}
+#dissolve{gap:8px;font-size:11px;letter-spacing:.14em;text-transform:uppercase}
+#dissolve svg{width:22px;color:var(--gold)}
+#dissolve.return svg{transform:scaleX(-1)}
+@media(max-width:360px){#dissolve{font-size:10px;padding-inline:4px;gap:4px}#adjust{gap:4px;font-size:10px}}
+#adjust{font-size:12px;letter-spacing:.15em;text-transform:uppercase;margin-right:-10px}
+#panel{position:absolute;bottom:calc(100% - 39px);right:var(--pad);width:min(282px,100% - 2 * var(--pad));padding:22px 24px 14px;background:#091319ef;border:1px solid #ecd8b437;pointer-events:auto;max-height:calc(100dvh - 115px);overflow:auto}
+label{display:flex;justify-content:space-between;align-items:center;font-size:13px;letter-spacing:.04em}
+output{font-variant-numeric:tabular-nums;color:var(--gold)}
+input{margin:7px 0 14px;width:100%;height:24px;appearance:none;background:linear-gradient(#dfc59994,#dfc59994) no-repeat center/100% 1px;cursor:pointer}
+input::-webkit-slider-thumb{appearance:none;background:var(--gold);height:11px;width:11px;border-radius:50%}
+input::-moz-range-thumb{background:var(--gold);border:0;height:11px;width:11px;border-radius:50%}
+#default{font-size:12px;letter-spacing:.06em;width:100%;color:var(--gold);border-top:1px solid #ecd8b437}
+#reticle{position:fixed;pointer-events:none;color:var(--gold);transform:translate(-50%,-50%);filter:drop-shadow(0 1px 3px #03070a);width:42px;height:42px;stroke-width:.85}
+.lens{margin-bottom:17px;border-bottom:1px solid #ecd8b437}
+.lens-heading{display:flex;align-items:center;justify-content:space-between;margin:-5px 0 12px;letter-spacing:.16em;font-size:11px;color:var(--gold);text-transform:uppercase}
+#auto{font-size:12px;height:32px;padding:0;gap:7px;color:#dfd8cc}
+#auto::before{content:"";width:7px;height:7px;border:1px solid var(--gold);border-radius:50%}
+#auto[aria-pressed=true]::before{background:var(--gold)}
+#notice{position:fixed;top:45%;left:10%;width:80%;text-align:center}
+@media(pointer:coarse){.touch{display:inline}.mouse{display:none}}
+@media(max-width:1060px){.hint{gap:10px;letter-spacing:0;font-size:11px}}
+@media(max-width:910px){.hint{bottom:calc(82px + env(safe-area-inset-bottom));gap:9px;font-size:11px;letter-spacing:0}footer:has(#panel:not([hidden])) .hint{display:none}.wordmark{font-size:11px;gap:9px}.wordmark svg{width:30px}nav{gap:0}}
+@media(max-width:420px){.hint{gap:6px;font-size:10px}}
+@media(max-width:365px){.hint i:nth-of-type(2),.hint span:nth-of-type(3),.hint span:nth-of-type(4){display:none}}
+@media(max-height:420px){.hint{display:none}}
+@media(prefers-reduced-motion:reduce){header,footer,button{transition:none}}
+</style>
+<canvas aria-label="A whale sculpted from drifting sand. Click or tap to focus. Use the arrow keys to orbit, plus and minus to zoom, and R to reset the view."></canvas>
+<header>
+  <div class="wordmark">
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <circle cx="20" cy="20" r="15"/><ellipse cx="20" cy="20" rx="21" ry="6" transform="rotate(-38 20 20)"/>
+      <path d="M20 1v38M13 20h14"/><circle cx="20" cy="20" r="2.5" fill="currentColor"/>
+    </svg>AUDISAND
+  </div>
+  <nav aria-label="Viewing options">
+    <button id="audio" aria-label="Ambient sound" aria-pressed="false" title="Ambient sound">
+      <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
+    </button>
+    <button id="full" aria-label="Fullscreen" title="Fullscreen (F)" aria-pressed="false">
+      <svg viewBox="0 0 24 24"><path class="off" d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><path class="on" d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></svg>
+    </button>
+  </nav>
+</header>
+<footer>
+  <nav aria-label="Scene controls">
+    <button id="play" aria-label="Pause" title="Pause (Space)" aria-pressed="true">
+      <svg viewBox="0 0 24 24"><path class="on" stroke-width="2.4" d="M8 5v14m8-14v14"/><path class="off" fill="currentColor" d="m7 4 12 8-12 8z"/></svg>
+    </button>
+    <button id="reset" aria-label="Reset view" title="Reset view (R)">
+      <svg viewBox="0 0 24 24"><path d="M4 4v6h6m-6 0a8.3 8.3 0 1 1 1 7"/></svg>
+    </button>
+    <button id="dissolve" title="Dissolve in the wind (W)">
+      <svg viewBox="0 0 24 24"><path d="M3 8h11a3 3 0 1 0-2.8-4M2 12h17a2.5 2.5 0 1 0 0-5M5 16h9a2.75 2.75 0 1 1-2.6 3.7"/></svg>
+      <span>Dissolve</span>
+    </button>
+  </nav>
+  <div class="hint"><span class="mouse">Click to focus</span><span class="touch">Tap to focus</span><i></i>Drag to orbit<i></i><span class="mouse">Scroll to zoom</span><span class="touch">Pinch to zoom</span><i></i>Hold to scatter</div>
+  <button id="adjust" aria-expanded="false" aria-controls="panel">
+    <svg viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>Adjust
+  </button>
+  <section id="panel" aria-label="Adjust the scene" hidden>
+    <div class="lens">
+      <div class="lens-heading">Lens<button id="auto" aria-pressed="true" title="Follow the camera’s orbit center (A)">Auto focus</button></div>
+      <label for="focus">Focus distance <output for="focus"></output></label>
+      <input id="focus" type="range" min="0" max="1000" step="1" aria-description="Manual distance from the camera in scene units">
+      <label for="aperture">Aperture <output for="aperture"></output></label>
+      <input id="aperture" type="range" min="0" max="9" value="5" aria-description="Wider apertures give a shallower depth of field">
+    </div>
+    <label for="scatter">Dispersal <output for="scatter"></output></label>
+    <input id="scatter" type="range" min="0" max="100" value="0">
+    <label for="wind">Wind <output for="wind"></output></label>
+    <input id="wind" type="range" min="-100" max="100" value="45">
+    <label for="speed">Motion speed <output for="speed"></output></label>
+    <input id="speed" type="range" min="10" max="200" step="5" value="100">
+    <button id="default">Restore defaults</button>
+  </section>
+</footer>
+<svg id="reticle" viewBox="0 0 36 36" hidden aria-hidden="true"><path d="M3 12V3h9m12 0h9v9m0 12v9h-9m-12 0H3v-9"/><circle cx="18" cy="18" r="1.5"/></svg>
+<div id="notice" role="status" hidden></div>
+<script>(() => {
+  // src/shaders.js
+  var screen = `#version 300 es
+out vec2 uv;
+void main(){
+  uv=vec2(gl_VertexID<<1 & 2,gl_VertexID & 2);
+  gl_Position=vec4(uv*2.-1.,0.,1.);
+}`;
+  var common = `
+precision highp float;
+uniform mat3 view;
+uniform vec3 eye;
+uniform vec2 res;
+uniform vec3 brush;
+uniform float time, flow, scatter, wind, focus, lens, aperture, exposure;
+uniform bool picking;
+// Approximate the diameter of the circle of confusion at 900px high.
+// The tolerance gives the normal viewing aperture a small sharp zone.
+float defocus(float distance){
+  float delta=abs(1.-focus/distance);
+  return max(0.,delta-.012*aperture)*56./aperture;
+}
+const vec3 sun=vec3(.55,.71,-.44);
+float hash(vec2 p){
+  vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));
+  q+=dot(q,q.yzx+33.33);
+  return fract((q.x+q.y)*q.z);
+}
+float noise(vec2 p){
+  vec2 i=floor(p), f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
+`;
+  var sky = `#version 300 es
+${common}
+in vec2 uv;
+out vec4 color;
+float mist(vec2 p){
+  float sum=0., amp=.5;
+  for(int i=0;i<5;i++){
+    sum+=amp*noise(p);
+    p=rot(.75)*p*2.08+5.;
+    amp*=.51;
+  }
+  return sum;
+}
+void main(){
+  vec2 xy=(uv-.5)*vec2(res.x/res.y,1.)/lens;
+  vec3 ray=normalize(view*vec3(xy,-1.));
+  vec2 st=vec2(ray.x+.55*ray.z,ray.y+.33*ray.z);
+  float n=mist(st*vec2(3.,6.)+vec2(time*.006,2.3));
+  float air=mist(st*6.+n*1.8);
+  vec3 col=mix(vec3(.009,.014,.037),vec3(.017,.15,.184),pow(n,1.7));
+  col+=vec3(.023,.124,.152)*air*exp(-6.*abs(ray.y+.07+n*.18));
+  vec3 light=normalize(vec3(.54,.47,-.89));
+  float d=length(ray-light);
+  float beam=mist(vec2((ray.x-ray.y*.81)*16.+time*.025,ray.y*1.8));
+  col+=vec3(.95,.58,.27)*exp(-4.*d)*(.21+.88*air+.9*beam);
+  col+=vec3(1.,.84,.58)*exp(-12.*d);
+  col+=vec3(.39,.115,.058)*pow(max(0.,dot(ray,normalize(vec3(-.9,-.1,-.55)))),5.)*n;
+  col+=vec3(.08,.16,.19)*pow(max(0.,dot(ray,normalize(vec3(.55,.45,.72)))),4.)*air;
+  col*=1.-.86*smoothstep(.06,.7,-ray.y);
+  color=vec4(col,1.);
+}`;
+  var project = `
+out vec3 tint;
+out float blur;
+vec3 camera(vec3 pos){
+  return (pos-eye)*view;
+}
+void project(vec3 p){
+  float d=-p.z;
+  gl_Position=vec4(p.xy*lens*2.*vec2(res.y/res.x,1.),d*1.001-.06,d);
+}
+void grain(vec3 p,float size,float strength){
+  project(p);
+  float scale=res.y/900.;
+  // Measure grain centers when picking, independently of their bokeh discs.
+  if(picking){
+    gl_PointSize=clamp(2.2*scale,1.5,4.);
+    blur=0.;
+    return;
+  }
+  float coc=min(16.,defocus(-p.z));
+  float diameter=max(1.12,size*scale*clamp(-3.6/p.z,.6,3.));
+  gl_PointSize=diameter+coc*scale;
+  blur=smoothstep(.0,4.,coc);
+  tint*=exposure*strength*pow(diameter/gl_PointSize,mix(1.65,1.92,smoothstep(3.,13.,coc)));
+}
+`;
+  var grainFragment = `#version 300 es
+precision highp float;
+in vec3 tint;
+in float blur;
+uniform bool picking,core;
+out vec4 color;
+void main(){
+  vec2 p=gl_PointCoord*2.-1.;
+  float d=dot(p,p);
+  if(d>1. || (picking && max(max(tint.r,tint.g),tint.b)<.025))discard;
+  if(core){
+    color=vec4(tint,blur*(1.-smoothstep(.55,1.,d)));
+    return;
+  }
+  float a=mix(exp(-3.4*d),(.43+.32*smoothstep(.43,.8,d))*(1.-smoothstep(.78,1.,d)),blur);
+  color=vec4(tint*a,1.);
+}`;
+  var windField = `
+// Both sculptures erode in their own material coordinates. Coarse noise
+// removes whole patches, finer octaves fray their edges grain by grain.
+uniform bool core;
+float fracture(vec3 p){
+  vec2 st=p.xy+vec2(.67,-.42)*p.z;
+  float layers=noise(st*3.8)*.51+noise(rot(.74)*st*9.6)*.28
+             +noise(st*26.)*.14+noise(st*65.)*.07;
+  return layers-.5;
+}
+
+// An analytic path makes the breakup reversible and scrubbable. Age is
+// measured from each grain's release, so the tail goes before the head.
+float erode(inout vec3 pos, vec3 material, vec3 n, float start, vec3 rnd){
+  float age=max(0.,scatter-start);
+  if(age==0.)return 0.;
+  float loose=smoothstep(0.,.048,age);
+  float speed=.48+.52*abs(wind);
+  float direction=-clamp(wind*4.,-1.,1.);
+  float gust=sin(material.y*14.+material.z*7.+material.x*3.+time*.51);
+  float lane=material.y*9.+material.z*4.+gust*.6;
+  float travel=age*(2.9+age*15.)*(.71+.53*rnd.x+.12*gust);
+  float swirl=lane+travel*3.6-time*.54;
+  // Rotate neighboring paths about the wind axis, then expand the plume.
+  vec2 eddy=vec2(sin(swirl)+.53*cos(2.1*swirl+gust),cos(swirl));
+  vec2 lift=vec2(.38+.41*sin(lane+time*.44),.19*sin(lane*1.27));
+  // A finer curl running through the main current keeps filaments visible.
+  float ripple=lane*3.7+travel*5.2+material.x*9.-time*.71;
+  eddy+=.24*vec2(cos(ripple),sin(ripple*1.32));
+  float spray=.12+1.65*pow(rnd.y,5.);
+  vec3 drift=vec3(direction*travel*speed,age*(lift+eddy*1.21));
+  drift+=age*spray*vec3(rnd.z-.5,rnd.x-.5,rnd.y-.54)*1.7;
+  drift+=n*(.053*loose*rnd.z+age*.48);
+  pos+=drift;
+  return age;
+}
+
+// Depth only belongs to the packed parts of a sculpture. The core disc
+// sits slightly behind its glint, so neighboring grains can catch light.
+void particle(vec3 pos,vec3 shade,float density,float size,float strength){
+  vec3 p=camera(pos);
+  if(core){
+    if(density<=.001){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
+    project(p);
+    gl_Position.z+=.06*(1.-p.z/(p.z-.105));
+    gl_PointSize=clamp(size*res.y/900.*(-12./p.z),1.45,11.);
+    tint=shade;
+    blur=density;
+  }else{
+    // Dim grains on a planet’s night side still count for focus.
+    if(picking && density>.02)tint+=vec3(.03);
+    grain(p,size,strength);
+  }
+}
+`;
+  var whaleVertex = `#version 300 es
+${common}
+${project}
+${windField}
+layout(location=0) in vec3 point;
+layout(location=1) in vec2 pattern;
+layout(location=2) in vec3 normal;
+layout(location=3) in float seed;
+layout(location=4) in float fin;
+vec3 orient(vec3 p,float pose){
+  p.xy=rot(.245+.045*sin(pose*.32))*p.xy;
+  p.xz=rot(.18+.085*sin(pose*.24))*p.xz;
+  return p;
+}
+void main(){
+  float r=hash(vec2(seed,31.));
+  float worn=fracture(point);
+  float edge=point.x*clamp(wind*4.,-1.,1.);
+  float start=clamp(.395+.242*edge+.38*worn+.065*(seed-.5)-.075*pow(r,7.),.008,.77);
+  // The released grains retain the swimming pose they had at release.
+  float pose=time-10.*max(0.,scatter-start);
+  vec3 p=point, n=normal;
+  float phase=pose*1.03+2.55*p.x;
+  float tail=smoothstep(.0,1.35,-p.x);
+  float flap=.33*sin(pose*.76)*fin;
+  vec2 shoulder=vec2(-.068,sign(p.z)*.215);
+  p.yz=rot(flap*sign(p.z))*(p.yz-shoulder)+shoulder;
+  n.yz=rot(flap*sign(p.z))*n.yz;
+  p.y+=tail*.19*sin(phase)+.032*sin(pose*.61);
+  n.xy=rot(tail*(.41*cos(phase)-.18*sin(phase)))*n.xy;
+  p.z+=tail*.103*sin(phase*.65);
+  float field=noise(point.xy*5.+point.z*3.+vec2(time*.13,0.));
+  float grit=noise(point.xy*24.+point.z*13.);
+  vec3 relative=camera(orient(p,pose));
+  vec2 away=relative.xy+brush.xy*relative.z;
+  float push=brush.z*(1.-smoothstep(.0,.34+.12*field,length(away)));
+  push*=.55+.6*grit;
+  float peel=.23*field+.14*grit+.22*tail+push*1.22;
+  float q=hash(vec2(seed,72.));
+  float release=smoothstep(.32,1.2,peel+pow(r,12.)*.86);
+  float drift=release*(.4+q*1.25);
+  vec3 axis=orient(n,pose);
+  vec3 pos=orient(p,pose);
+  pos+=axis*(.0015+.0045*seed+.015*pow(r,10.));
+  vec3 stream=vec3(-.78*wind,.24*sin(phase*1.3+point.z*5.+q)+.11,.3*cos(phase+point.y*5.));
+  pos+=view*vec3(rot(1.45*push)*away*(.85+q)*push,seed*.22*push);
+  pos+=drift*((1.-.79*push)*stream+vec3(seed-.5,q-.5,r-.5)*(.3+scatter+push*.65)+axis*.2);
+  pos.yz+=drift*.16*vec2(cos(phase+q*5.+drift*6.),sin(phase+q*5.+drift*6.));
+  float age=erode(pos,point,axis,start,vec3(q,r,seed));
+  float airborne=smoothstep(.0,.075,age);
+  vec3 V=normalize(eye-pos);
+  float facing=dot(axis,V);
+  float rim=pow(1.-clamp(abs(facing),0.,1.),3.);
+  float light=clamp(dot(axis,sun)*.61+.46,0.,1.);
+  float shine=pow(max(dot(axis,normalize(V+sun)),0.),13.);
+  float vein=.45+.55*noise(vec2(point.x*6.,point.y*30.+point.z*16.+field*3.));
+  vec3 bronze=vec3(.57,.185,.062);
+  vec3 gold=vec3(1.,.59,.205);
+  vec3 ice=vec3(.155,.66,.74);
+  vec3 shade=mix(bronze,ice,smoothstep(.05,.48,-axis.y+.19*field));
+  vec3 hue=mix(shade,gold,smoothstep(.23,.77,light));
+  hue=mix(hue,vec3(1.,.868,.625),clamp(shine+.47*rim+.31*pattern.x,0.,1.));
+  float lum=(.115+.7*light*light+.39*shine+.82*rim+.48*pattern.x)*pattern.y;
+  float twinkle=pow(max(0.,sin(seed*257.+time*2.5)),16.);
+  float glint=pow(q,9.)*(.5+twinkle*1.9);
+  tint=hue*lum*vein*(.22+1.35*seed+glint*2.);
+  tint+=vec3(.85,.42,.14)*glint*.17;
+  tint*=mix(.32,1.,smoothstep(-.48,.04,facing));
+  tint*=1.-.58*smoothstep(.43,1.,light);
+  tint*=1.-.52*smoothstep(.56,1.,abs(view[2].x));
+  float front=smoothstep(0.,.055,scatter)*(1.-smoothstep(.0,.064,abs(scatter-start)));
+  vec3 ash=mix(vec3(.89,.29,.104),vec3(1.,.77,.44),q);
+  ash=mix(ash,ice*.84,smoothstep(.05,.55,-axis.y)*.76);
+  tint+=ash*(.16+.67*glint)*front;
+  tint=mix(tint,ash*(.17+.76*seed+glint)*(.54+field),airborne*.74);
+  tint*=1.-smoothstep(.092,.23,age);
+  float density=.90*(1.-smoothstep(.006,.048,age))*(1.-smoothstep(.004,.06,drift));
+  vec3 base=hue*lum*.24*vein+vec3(.009,.013,.019);
+  particle(pos,base,density,.89+seed*.94+glint*.83+airborne*.47,1.06+drift*.47);
+}`;
+  var world = `#version 300 es
+${common}
+${project}
+layout(location=0) in vec4 seed;
+uniform int layer;
+const float tau=6.2831853;
+void main(){
+  float u=seed.x,v=seed.y,r=seed.z,q=seed.w;
+  float size=1.5;
+  float spark=pow(q,16.);
+  vec3 p;
+  if(layer==0){
+    // Undulating shoals of copper and turquoise sand.
+    float x=10.*(u-.5);
+    float z=7.*(v-.5);
+    float t=time*.26;
+    float w=x*.96+sin(z*1.45+t)*.53;
+    float wave=sin(3.*w+t)+.56*sin(4.2*z+1.6*w-t)+.27*sin(w*7.-z*4.+t);
+    float h=-1.03+wave*.14+.027*sin(12.*w+4.*z+t)+.044*noise(vec2(x,z)*7.);
+    p=vec3(x,h+.07*pow(r,5.),z);
+    float crest=smoothstep(.06,1.7,wave);
+    tint=mix(vec3(.036,.22,.28),vec3(.79,.31,.103),smoothstep(.25,.9,noise(vec2(x*.73,z*.63))));
+    tint=mix(tint,vec3(1.,.68,.37),crest*crest);
+    tint*=(.11+crest*.88)*(.42+r+spark*3.)*(1.-smoothstep(2.1,4.,length(p.xz)));
+    size=1.+spark*2.3+r;
+  }else if(layer==1){
+    // Split streams that share the sweeping rhythm of the tail.
+    float band=floor(v*11.);
+    float k=fract(v*11.)-.5;
+    float a=band*2.4;
+    u=fract(u+flow*.042*(1.+.12*sin(a)+.036*r));
+    float x=1.12-u*5.;
+    float wave=time*.63+x*1.78+sin(a)*1.9;
+    float width=.11+.31*u+.093*cos(wave*2.+a);
+    float fluff=(r-.5)*(.17+pow(q,5.)*.85);
+    float y=.14*x+(.135+.24*u)*sin(wave)+width*(k+fluff)+.06*sin(7.*k+a+x*1.5+time*.48)+.29*cos(a)-.135;
+    float z=-.5+.46*sin(a)+.28*sin(wave*.7)+fluff;
+    p=vec3(x,y,z);
+    p.y+=.053*sin(4.*x+2.*z+time*.61+a)+.022*sin(9.*x+time+a+2.*k);
+    tint=mix(vec3(.9,.14,.055),vec3(1.,.58,.205),.5+.5*cos(a));
+    if(band==4.||band==7.||band==9.) tint=vec3(.07,.47,.58);
+    float brightness=.18+1.4*pow(1.-2.*abs(k),6.)+spark;
+    tint*=brightness*(.26+r)*smoothstep(.14,.46,u)*(1.-smoothstep(.71,1.,u));
+    size=1.09+1.04*r+1.7*spark;
+  }else{
+    float a=tau*u, y=2.*v-1.;
+    p=vec3(sqrt(1.-y*y)*cos(a),y,sqrt(1.-y*y)*sin(a))*(1.48+7.2*r);
+    p.x+=.34*wind*sin(p.z+time*.25);
+    p.y+=.15*sin(p.x+time*.32);
+    float shimmer=.78+.22*sin(time*1.72+v*133.);
+    tint=mix(vec3(.16,.45,.62),vec3(1.,.61,.27),hash(seed.zx));
+    tint*=shimmer*(.24+.7*q+spark);
+    size=1.+q+spark*2.9;
+  }
+  grain(camera(p),size,1.);
+}`;
+  var orrery = `#version 300 es
+${common}
+${project}
+${windField}
+layout(location=0) in vec4 seed;
+void main(){
+  float a=6.2831853*seed.x, y=2.*seed.y-1., q=seed.z, r=seed.w;
+  vec3 center=vec3(1.12,1.135,-1.75);
+  vec2 radial=vec2(cos(a),sin(a));
+  vec3 gold=vec3(1.,.59,.215);
+  vec3 pos,n;
+  float size,density;
+  float flicker=.6+.4*sin(20.*r+time*1.5);
+  if(gl_VertexID<82000){
+    int body=gl_VertexID<76500?0:(gl_VertexID<80500?1:2);
+    float radius=.38;
+    if(body!=0){
+      float t=body==1?time*.062+2.7:time*-.047-.67;
+      center.xy+=vec2(cos(t),sin(t))*(body==1?.564:.876);
+      radius=body==1?.063:.028;
+    }
+    float h=sqrt(max(0.,1.-y*y));
+    n=vec3(h*radial.x,y,h*radial.y);
+    vec3 local=n;
+    n.xz=rot(.042*time)*n.xz;
+    float band=noise(vec2(y*10.+local.x*1.7,local.z*2.));
+    float shed=pow(q,22.)*(.05+.24*band);
+    pos=center+n*radius*(1.+.021*(r-.5)+shed);
+    pos.x-=wind*shed*radius;
+    float light=max(0.,dot(n,normalize(vec3(.84,.61,-.49))));
+    float rim=pow(1.-abs(dot(n,normalize(eye-pos))),3.);
+    vec3 metal=mix(vec3(.052,.19,.25),gold,smoothstep(.03,.49,light+.19*band));
+    tint=metal*(.058+light*1.35+rim*(.085+1.1*light))*(.3+1.45*r)*(.35+band);
+    tint+=vec3(1.,.76,.39)*pow(r,18.)*flicker*(.07+light);
+    size=(1.3+q*1.4)*(body==0?1.:.74);
+    density=.83*(1.-smoothstep(.005,.024,shed));
+  }else{
+    float radius=q<.25?.564:q<.67?.876:q<.83?.91:1.16;
+    if(q>.94){
+      float tick=floor(240.*seed.x);
+      float angle=tick*6.2831853/240.;
+      radial=vec2(cos(angle),sin(angle));
+      radius=.876+seed.y*(mod(tick,10.)<.5?.036:.014);
+    }
+    n=vec3(radial,0.);
+    pos=center+n*(radius+(r-.5)*.009);
+    pos.z+=y*.006;
+    size=1.15+r;
+    density=0.;
+    tint=gold*(.17+.46*r*r)*(.59+.41*sin(a*3.-time*.18))*(.64+flicker);
+  }
+  vec3 rel=pos-center;
+  float start=clamp(.57+.19*rel.x*clamp(wind*4.,-1.,1.)+.26*fracture(rel)+.065*(q-.5),.24,.79);
+  float age=erode(pos,rel,n,start,vec3(q,r,seed.x));
+  float lift=smoothstep(.0,.054,age);
+  tint+=gold*(.05+.51*pow(r,4.))*lift;
+  tint*=1.-smoothstep(.06,.21,age);
+  particle(pos,vec3(.008,.019,.028)+tint*.084,density*(1.-smoothstep(.0,.04,age)),size,1.);
+}`;
+  var depth = `
+uniform highp sampler2D depths;
+float distanceAt(vec2 coord){
+  return .03/(1.0005-texture(depths,coord).r);
+}
+`;
+  var diffuse = `#version 300 es
+${common}
+${depth}
+uniform bool firstPass;
+in vec2 uv;
+uniform sampler2D source;
+uniform vec2 stepUV;
+out vec4 color;
+void main(){
+  vec4 sum=texture(source,uv)*.227;
+  for(int i=-1;i<=1;i+=2){
+    vec2 d=stepUV*float(i);
+    sum+=texture(source,uv+1.385*d)*.316;
+    sum+=texture(source,uv+3.231*d)*.0705;
+  }
+  // Carry the defocus radius through the bloom buffers. This lets an
+  // out-of-focus silhouette soften across its edge into the background.
+  if(firstPass){
+    float d=distanceAt(uv);
+    sum.a=d>59.?0.:min(1.,defocus(d)*res.y/(900.*32.));
+  }
+  color=sum;
+}`;
+  var sampleDepth = `#version 300 es
+precision highp float;
+${depth}
+uniform vec2 origin;
+out vec4 color;
+void main(){
+  float d=distanceAt((origin+gl_FragCoord.xy)/vec2(textureSize(depths,0)));
+  float scaled=floor(d*1000.+.5);
+  color=vec4(floor(scaled/256.),mod(scaled,256.),0.,255.)/255.;
+}`;
+  var film = `#version 300 es
+${common}
+${depth}
+uniform sampler2D source,soft,haze;
+in vec2 uv;
+out vec4 color;
+void main(){
+  vec3 c=texture(source,uv).rgb;
+  vec4 nearGlow=texture(soft,uv),farGlow=texture(haze,uv);
+  vec3 sm=nearGlow.rgb,wide=farGlow.rgb;
+  // Soften the silhouettes of dense particle clusters. Empty sky
+  // already has independently defocused grains at many different depths.
+  float d=distanceAt(uv);
+  float coc=d>59.?0.:defocus(d)*res.y/900.;
+  if(d>59.)coc=max(nearGlow.a*48.,farGlow.a*18.);
+  c=mix(c,sm,smoothstep(.7,7.,coc));
+  c=mix(c,wide,smoothstep(7.,33.,coc)*.85);
+  c+=.64*sm*sm+.55*wide*wide+.13*wide;
+  c*=1.12-.94*dot(uv-.5,uv-.5);
+  c=min(c,vec3(.74))+.30*(1.-exp(-max(vec3(0.),c-.74)*3.33));
+  c+=.027*(hash(gl_FragCoord.xy+floor(time*12.))-.5);
+  color=vec4(c,1.);
+}`;
+
+  // src/whale.js
+  var { cos, sin, abs, pow, PI, exp } = Math;
+  var bell = (x) => exp(-x * x);
+  var twoPi = PI * 2;
+  function curve(values, u) {
+    const x = Math.min(0.9999999, Math.max(0, u)) * (values.length - 1);
+    const i = Math.floor(x), t = x - i;
+    const a = values[i - 1] ?? values[i], b = values[i], c = values[i + 1], d = values[i + 2] ?? c;
+    return b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a)));
+  }
+  var heights = [
+    0,
+    0.125,
+    0.189,
+    0.242,
+    0.282,
+    0.3,
+    0.295,
+    0.279,
+    0.248,
+    0.209,
+    0.166,
+    0.124,
+    0.092,
+    0.067,
+    0.052,
+    0.043,
+    0.021
+  ];
+  var widths = [
+    0,
+    0.15,
+    0.212,
+    0.252,
+    0.275,
+    0.285,
+    0.281,
+    0.26,
+    0.224,
+    0.18,
+    0.131,
+    0.094,
+    0.067,
+    0.044,
+    0.033,
+    0.033,
+    0.024
+  ];
+  var spine = [
+    0.012,
+    0.005,
+    -0.003,
+    -0.007,
+    -0.004,
+    0.003,
+    0.009,
+    0.01,
+    0.002,
+    -0.018,
+    -0.048,
+    -0.091,
+    -0.137,
+    -0.165,
+    -0.16,
+    -0.122,
+    -0.058
+  ];
+  function torso(t, v) {
+    const a = v * twoPi, h = cos(a), side = sin(a);
+    const u = t < 0.07 ? t * t * (2 - t / 0.07) / 0.07 : t;
+    const r = t < 0.07 ? t : u;
+    const x = 1.17 - 2.37 * u;
+    const jaw = 0.49 - 0.69 * Math.min(1, u / 0.285) ** 1.4;
+    const mouth = (h - jaw) * curve(heights, r);
+    const face = 1 / (1 + exp((u - 0.276) * 170));
+    const eye = Math.hypot((u - 0.267) * 2.37, (h + 0.07) * 0.29);
+    const chin = 1 / (1 + exp(mouth * 180)) * face;
+    const lip = bell(mouth / 0.007) * face;
+    const ridges = Math.cos(47 * a + sin(u * 12) * 0.7);
+    const throat = (1 - chin * 0.05) / (1 + exp(12 * (h + 0.19 - 0.67 * face))) * bell((u - 0.24) / 0.235);
+    const knobs = (bell((abs(side) - 0.67) * 19) + bell(side * 19)) * bell((u - 0.096) * 13) * Math.max(0, cos(182 * u)) ** 3 * Math.max(0, h);
+    let radius = 1 + 0.033 * chin - 0.055 * lip - 0.035 * bell(eye / 0.032) + 0.025 * bell(eye / 0.011) + 0.009 * ridges * throat + 0.08 * knobs;
+    const y = h * curve(heights, r) * radius;
+    const z = side * curve(widths, r) * radius;
+    const twist = -0.49 * u ** 4;
+    const gleam = throat * (0.24 + 0.85 * pow(0.5 + 0.5 * ridges, 4)) + 0.86 * bell((mouth + 0.011) / 0.005) * face + 3.3 * bell((eye - 0.014) / 0.004) + 1.4 * knobs;
+    const shade = (1 - 0.99 * lip) * (1 - 0.999 * bell(eye / 0.011));
+    return [
+      x,
+      curve(spine, u) + y * cos(twist) - z * sin(twist),
+      z * cos(twist) + y * sin(twist),
+      gleam,
+      shade
+    ];
+  }
+  function flipper(s) {
+    return (u, v) => {
+      const a = v * twoPi, l = sin(a), k = cos(a);
+      const width = curve([0.078, 0.096, 0.105, 0.091, 0.087, 0.068, 0.056, 0.04, 0], u);
+      const edge = width * k * (1 + 0.07 * cos(u * 65) * Math.max(0, k) ** 4);
+      const x = 0.302 - 0.79 * u + 0.094 * sin(PI * u) + edge * 0.65;
+      const y = -0.068 - 0.47 * u - 0.071 * sin(PI * u) - 0.042 * sin(PI * 2 * u) - edge * 0.72;
+      const z = s * (0.201 + 0.5 * u + 0.071 * sin(u * PI) + l * width * 0.37 - edge * 0.31);
+      return [x, y, z, 0.12 + 0.55 * k ** 8 + 0.35 * bell((u - 0.82) * 4), 1];
+    };
+  }
+  function fluke(s) {
+    return (u, v) => {
+      const a = v * twoPi;
+      const width = curve([0.081, 0.129, 0.14, 0.129, 0.12, 0.096, 0.074, 0.046, 0], u);
+      const x = -1.185 - 0.372 * u ** 1.65 + 0.077 * sin(u * PI) + width * cos(a);
+      const y = sin(a) * width * 0.255, z = s * u * 0.577;
+      return [
+        x,
+        -0.061 + z * 0.7 + y + 0.073 * u * u,
+        z * 0.715 - y * 0.7,
+        0.11 + 0.52 * cos(a) ** 8,
+        1
+      ];
+    };
+  }
+  function dorsal(u, v) {
+    const w = (1 - u) ** 1.3;
+    return [
+      -0.365 - 0.243 * u + 0.209 * cos(twoPi * v) * w,
+      0.052 + 0.118 * u + 0.027 * sin(u * PI) - 0.034 * u ** 5 + 0.061 * cos(twoPi * v) * w,
+      0.041 * w * sin(v * twoPi),
+      0.3 * u,
+      1
+    ];
+  }
+  function sculpt(random) {
+    const dust = [];
+    function patch(fn, count, flip, flipperWeight = 0) {
+      function sample(out, u, v) {
+        const p = fn(u, v), b = fn(u + 0.0001, v), c = fn(u, v + 0.0001);
+        const dx = b[0] - p[0], dy = b[1] - p[1], dz = b[2] - p[2];
+        const ex = c[0] - p[0], ey = c[1] - p[1], ez = c[2] - p[2];
+        const nx = dy * ez - dz * ey, ny = dz * ex - dx * ez, nz = dx * ey - dy * ex;
+        const length = (flip ? -1 : 1) / Math.max(0.00000000000001, Math.hypot(nx, ny, nz));
+        out.push(...p, nx * length, ny * length, nz * length, random(), flipperWeight);
+      }
+      for (let i = 0;i < count; i++) {
+        let u = random();
+        if (fn === torso && random() < 0.45)
+          u *= 0.62;
+        sample(dust, u, random());
+      }
+    }
+    patch(torso, 250000, false);
+    for (const s of [-1, 1]) {
+      patch(flipper(s), 21000, s > 0, 1);
+      patch(fluke(s), 15300, s > 0);
+    }
+    patch(dorsal, 3700, false);
+    return new Float32Array(dust);
+  }
+
+  // src/renderer.js
+  var lens = 1.57;
+  function cameraDistance(zoom, width, height) {
+    return 3.36 * zoom * Math.max(1, 1.36 * height / width);
+  }
+  function renderer(canvas) {
+    const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false });
+    if (!gl)
+      throw Error("WebGL 2 is unavailable. Enable hardware acceleration and reload.");
+    let seed = 225;
+    function random() {
+      seed = Math.imul(1664525, seed) + 1013904223 >>> 0;
+      return seed / 4294967296;
+    }
+    function program(vertex, fragment) {
+      const id = gl.createProgram();
+      for (const [type, src] of [
+        [gl.VERTEX_SHADER, vertex],
+        [gl.FRAGMENT_SHADER, fragment]
+      ]) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, src);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+          throw Error(gl.getShaderInfoLog(shader));
+        gl.attachShader(id, shader);
+        gl.deleteShader(shader);
+      }
+      gl.linkProgram(id);
+      if (!gl.getProgramParameter(id, gl.LINK_STATUS))
+        throw Error(gl.getProgramInfoLog(id));
+      const uniforms = {};
+      for (let i = 0;i < gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS); i++) {
+        const key = gl.getActiveUniform(id, i).name;
+        uniforms[key] = gl.getUniformLocation(id, key);
+      }
+      return { id, ...uniforms };
+    }
+    const pass = (src) => program(screen, src);
+    const sky2 = pass(sky), diffuse2 = pass(diffuse), film2 = pass(film), sampleDepth2 = pass(sampleDepth);
+    const planet = program(orrery, grainFragment);
+    const grains = program(whaleVertex, grainFragment);
+    const world2 = program(world, grainFragment);
+    function buffer(data, sizes) {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      const stride = sizes.reduce((a, b) => a + b);
+      let offset = 0;
+      sizes.forEach((n, i) => {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, offset * 4);
+        offset += n;
+      });
+      return { vao, count: data.length / stride };
+    }
+    const sand = buffer(sculpt(random), [3, 2, 3, 1, 1]);
+    const cloud = buffer(Float32Array.from({ length: 350000 * 4 }, random), [4]);
+    gl.bindVertexArray(null);
+    function target(divisor) {
+      return { fbo: gl.createFramebuffer(), tex: gl.createTexture(), divisor };
+    }
+    const scene = target(1), half = target(2), soft = target(2), quarter = target(6), haze = target(6);
+    const depth2 = { tex: gl.createTexture() };
+    let width, height;
+    function resize(w, h) {
+      width = canvas.width = w;
+      height = canvas.height = h;
+      for (const entry of [scene, half, soft, quarter, haze]) {
+        const x = entry.w = Math.ceil(w / entry.divisor), y = entry.h = Math.ceil(h / entry.divisor);
+        gl.bindTexture(gl.TEXTURE_2D, entry.tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, x, y, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, entry.fbo);
+        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, entry.tex, 0);
+        if (entry === scene) {
+          gl.bindTexture(gl.TEXTURE_2D, depth2.tex);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, depth2.tex, 0);
+        }
+      }
+    }
+    function bind(dest) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, dest?.fbo ?? null);
+      gl.viewport(0, 0, dest?.w ?? width, dest?.h ?? height);
+    }
+    function texture(location, slot, input) {
+      gl.activeTexture(gl.TEXTURE0 + slot);
+      gl.bindTexture(gl.TEXTURE_2D, input.tex);
+      gl.uniform1i(location, slot);
+    }
+    function screen2() {
+      gl.bindVertexArray(null);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
+    function blur(input, dest, x, y) {
+      bind(dest);
+      gl.uniform1i(diffuse2.firstPass, input === scene);
+      texture(diffuse2.source, 0, input);
+      gl.uniform2f(diffuse2.stepUV, x / dest.w, y / dest.h);
+      screen2();
+    }
+    function camera({ yaw, pitch, zoom, target: target2 }) {
+      const cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+      const matrix = [cy, 0, -sy, -sy * sp, cp, -cy * sp, sy * cp, sp, cy * cp];
+      const distance = cameraDistance(zoom, width, height);
+      const eye = target2.map((x, i) => x + distance * matrix[i + 6] - 0.084 * matrix[i] * Math.min(zoom, 1));
+      return { matrix, distance, eye };
+    }
+    function focusDistance(state, anchor) {
+      const { matrix, distance, eye } = camera(state);
+      if (!anchor)
+        return distance - 0.16;
+      return eye.reduce((d, x, i) => d + (x - anchor[i]) * matrix[6 + i], 0);
+    }
+    function readFocus(x, y, size) {
+      bind(half);
+      gl.viewport(0, 0, size, size);
+      gl.useProgram(sampleDepth2.id);
+      texture(sampleDepth2.depths, 0, depth2);
+      gl.uniform2f(sampleDepth2.origin, x, y);
+      screen2();
+      const pixels = new Uint8Array(size * size * 4);
+      gl.readPixels(0, 0, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      const samples = [];
+      for (let i = 0;i < pixels.length; i += 4) {
+        const d = (pixels[i] * 256 + pixels[i + 1]) / 1000;
+        if (d > 0 && d < 59)
+          samples.push(d);
+      }
+      samples.sort((a, b) => a - b);
+      return samples[Math.floor(samples.length / 2)] ?? 60;
+    }
+    function render({ yaw, pitch, zoom, scatter, wind, flow, time, target: target2, brush, focus, aperture }, pick) {
+      const { matrix, distance, eye } = camera({ yaw, pitch, zoom, target: target2 });
+      function use(p) {
+        gl.useProgram(p.id);
+        gl.uniformMatrix3fv(p.view, false, matrix);
+        gl.uniform3fv(p.eye, eye);
+        gl.uniform2f(p.res, width, height);
+        gl.uniform1f(p.time, time);
+        gl.uniform1f(p.flow, flow);
+        gl.uniform1f(p.focus, focus);
+        gl.uniform1f(p.aperture, aperture);
+        gl.uniform1i(p.picking, !!pick);
+        gl.uniform1f(p.exposure, Math.min(1, Math.max(0.28, 4.3 / (distance - 0.16))));
+        gl.uniform1f(p.wind, wind);
+        gl.uniform1f(p.lens, lens);
+        gl.uniform1f(p.scatter, scatter);
+        gl.uniform3fv(p.brush, brush);
+      }
+      bind(scene);
+      if (pick) {
+        gl.enable(gl.SCISSOR_TEST);
+        gl.scissor(...pick);
+        gl.colorMask(false, false, false, false);
+      } else {
+        use(sky2);
+        screen2();
+      }
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      function subjects(cores) {
+        if (scatter >= 1)
+          return;
+        use(planet);
+        gl.uniform1i(planet.core, cores);
+        gl.bindVertexArray(cloud.vao);
+        gl.drawArrays(gl.POINTS, 0, 98000);
+        use(grains);
+        gl.uniform1i(grains.core, cores);
+        gl.bindVertexArray(sand.vao);
+        gl.drawArrays(gl.POINTS, 0, sand.count);
+      }
+      if (!pick) {
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        subjects(true);
+        gl.depthMask(false);
+        gl.blendFunc(gl.ONE, gl.ONE);
+      }
+      subjects(false);
+      use(world2);
+      gl.bindVertexArray(cloud.vao);
+      [350000, 151000, 39000].forEach((count, i) => {
+        gl.uniform1i(world2.layer, i);
+        gl.drawArrays(gl.POINTS, 0, count);
+      });
+      gl.disable(gl.DEPTH_TEST);
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+      if (pick) {
+        gl.colorMask(true, true, true, true);
+        gl.disable(gl.SCISSOR_TEST);
+        return readFocus(...pick);
+      }
+      use(diffuse2);
+      texture(diffuse2.depths, 3, depth2);
+      blur(scene, half, 1, 0);
+      blur(half, soft, 0, 1);
+      blur(soft, quarter, 1.8, 0);
+      blur(quarter, haze, 0, 1.8);
+      bind(null);
+      use(film2);
+      texture(film2.source, 0, scene);
+      texture(film2.soft, 1, soft);
+      texture(film2.haze, 2, haze);
+      texture(film2.depths, 3, depth2);
+      screen2();
+    }
+    function focusAt(state, u, v) {
+      const size = Math.min(15, half.w, half.h);
+      const origin = (fraction, total) => Math.max(0, Math.min(total - size, Math.floor(fraction * total - size / 2)));
+      const d = render(state, [origin(u, width), origin(1 - v, height), size, size]);
+      if (d >= 59)
+        return null;
+      const { eye, matrix } = camera(state);
+      const x = (u - 0.5) * width / (height * lens), y = (0.5 - v) / lens;
+      return eye.map((p, i) => p + d * (x * matrix[i] + y * matrix[i + 3] - matrix[i + 6]));
+    }
+    return { resize, render, focusAt, focusDistance };
+  }
+
+  // src/sound.js
+  function atmosphere() {
+    const ctx = new AudioContext;
+    const bus = ctx.createGain();
+    bus.gain.value = 0;
+    bus.connect(ctx.destination);
+    function modulate(param, rate, amount) {
+      const lfo = ctx.createOscillator(), gain = ctx.createGain();
+      lfo.frequency.value = rate;
+      gain.gain.value = amount;
+      lfo.connect(gain).connect(param);
+      lfo.start();
+    }
+    const chord = [55, 82.405, 110, 110.25, 164.81, 220, 277.18, 329.63, 493.88];
+    chord.forEach((freq, i) => {
+      const tone = ctx.createOscillator(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
+      tone.frequency.value = freq;
+      gain.gain.value = 0.092 / (1 + i * 0.59);
+      pan.pan.value = 0.55 * Math.sin(i * 3.8);
+      modulate(gain.gain, 0.023 + 0.011 * i, gain.gain.value * 0.93);
+      modulate(tone.detune, 0.031 + i * 0.005, 3.1);
+      tone.connect(gain).connect(pan).connect(bus);
+      tone.start();
+    });
+    const waves = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), volume = ctx.createGain();
+    waves.buffer = ctx.createBuffer(1, ctx.sampleRate * 6, ctx.sampleRate);
+    const samples = waves.buffer.getChannelData(0);
+    for (let i = 0;i < samples.length; i++)
+      samples[i] = Math.random() * 2 - 1;
+    waves.loop = true;
+    volume.gain.value = 0.11;
+    filter.frequency.value = 400;
+    modulate(filter.frequency, 0.066, 220);
+    waves.connect(filter).connect(volume).connect(bus);
+    waves.start();
+    let timer;
+    return (enabled) => {
+      clearTimeout(timer);
+      if (enabled)
+        ctx.resume();
+      bus.gain.setTargetAtTime(enabled ? 0.56 : 0, ctx.currentTime, enabled ? 0.8 : 0.16);
+      if (!enabled)
+        timer = setTimeout(() => ctx.suspend(), 1100);
+    };
+  }
+
+  // src/main.js
+  var $ = (s) => document.querySelector(s);
+  var canvas = $("canvas");
+  var play = $("#play");
+  var panel = $("#panel");
+  var adjust = $("#adjust");
+  var reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  var clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
+  var home = { yaw: 0.07, pitch: 0.045, zoom: 1.105 };
+  var goal = {
+    ...home,
+    scatter: 0,
+    wind: 1,
+    aperture: 5.6,
+    focus: cameraDistance(home.zoom, innerWidth, innerHeight) - 0.16
+  };
+  var state = { ...goal, time: 3, flow: 3, target: [0, 0, 0], brush: [0, 0, 0] };
+  var playing = !reduced.matches;
+  var speed = 1;
+  var scene;
+  var dirty = true;
+  var quietTimer;
+  function notice(text) {
+    $("#notice").hidden = false;
+    $("#notice").textContent = text;
+  }
+  try {
+    scene = renderer(canvas);
+  } catch (error) {
+    notice(error.message);
+    throw error;
+  }
+  function resize() {
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(2400000 / (innerWidth * innerHeight)));
+    scene?.resize(Math.max(1, Math.round(innerWidth * ratio)), Math.max(1, Math.round(innerHeight * ratio)));
+    dirty = true;
+  }
+  resize();
+  window.addEventListener("resize", resize);
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    scene = null;
+    notice("Restoring the scene…");
+  });
+  canvas.addEventListener("webglcontextrestored", () => {
+    scene = renderer(canvas);
+    resize();
+    $("#notice").hidden = true;
+  });
+  function showControls() {
+    document.body.classList.remove("quiet");
+    clearTimeout(quietTimer);
+    quietTimer = setTimeout(() => {
+      if (panel.hidden && !pointers.size && !document.querySelector("button:focus-visible"))
+        document.body.classList.add("quiet");
+    }, 4600);
+  }
+  function setPlaying(next) {
+    playing = next;
+    play.ariaPressed = String(playing);
+    play.ariaLabel = playing ? "Pause" : "Play";
+    play.title = play.ariaLabel + " (Space)";
+  }
+  setPlaying(playing);
+  play.onclick = () => setPlaying(!playing);
+  reduced.onchange = () => setPlaying(!reduced.matches);
+  var focus = $("#focus");
+  var auto = $("#auto");
+  var reticle = $("#reticle");
+  var aperture = $("#aperture");
+  var stops = [22, 16, 11, 8, 6.3, 5.6, 4, 2.8, 2, 1.4];
+  var anchor = null;
+  var manual = false;
+  var reticleTimer;
+  function displayFocus(d) {
+    const text = d.toFixed(2) + " u";
+    $('output[for="focus"]').value = text;
+    focus.setAttribute("aria-valuetext", d.toFixed(2) + " scene units");
+    if (!manual)
+      focus.value = 1000 * Math.log(d / 0.1) / Math.log(600);
+  }
+  function setFocusMode(point = null, locked = false) {
+    anchor = point;
+    manual = locked;
+    auto.ariaPressed = String(!anchor && !manual);
+    dirty = true;
+  }
+  auto.onclick = () => setFocusMode(null, auto.ariaPressed === "true");
+  focus.oninput = () => {
+    setFocusMode(null, true);
+    goal.focus = 0.1 * 600 ** (focus.valueAsNumber / 1000);
+    displayFocus(goal.focus);
+  };
+  aperture.oninput = () => {
+    goal.aperture = stops[aperture.valueAsNumber];
+    const label = "f/" + goal.aperture;
+    aperture.setAttribute("aria-valuetext", label);
+    $('output[for="aperture"]').value = label;
+  };
+  function focusHere(e) {
+    if (!scene)
+      return;
+    const point = scene.focusAt(state, e.clientX / innerWidth, e.clientY / innerHeight);
+    setFocusMode(point, !point);
+    if (!point) {
+      goal.focus = 60;
+      focus.value = 1000;
+      displayFocus(60);
+    }
+    reticle.style.left = e.clientX + "px";
+    reticle.style.top = e.clientY + "px";
+    reticle.getAnimations().forEach((animation) => animation.cancel());
+    reticle.removeAttribute("hidden");
+    if (!reduced.matches)
+      reticle.animate([
+        { opacity: 1, scale: 1.25 },
+        { opacity: 1, scale: 1, offset: 0.32 },
+        { opacity: 0, scale: 1 }
+      ], { duration: 730, easing: "ease-out", fill: "none" });
+    clearTimeout(reticleTimer);
+    reticleTimer = setTimeout(() => reticle.setAttribute("hidden", ""), 710);
+  }
+  function resetCamera() {
+    setFocusMode();
+    goal.yaw = home.yaw + Math.round((state.yaw - home.yaw) / (2 * Math.PI)) * 2 * Math.PI;
+    goal.pitch = home.pitch;
+    goal.zoom = home.zoom;
+    goal.target = [0, 0, 0];
+  }
+  resetCamera();
+  $("#reset").onclick = resetCamera;
+  function togglePanel(open) {
+    panel.hidden = !open;
+    if (open)
+      displayFocus(goal.focus);
+    adjust.ariaExpanded = String(open);
+    showControls();
+  }
+  adjust.onclick = () => togglePanel(panel.hidden);
+  var dissolve = $("#dissolve");
+  var scatter = $("#scatter");
+  var wind = $("#wind");
+  var motion = $("#speed");
+  var sweep = 0;
+  function updateSweep(direction) {
+    sweep = direction;
+    const reverse = sweep > 0 || sweep === 0 && goal.scatter >= 0.999;
+    dissolve.classList.toggle("return", reverse);
+    dissolve.querySelector("span").textContent = reverse ? "Reform" : "Dissolve";
+    dissolve.title = reverse ? "Reform the sculptures (W)" : "Dissolve in the wind (W)";
+  }
+  function setProgress(value) {
+    goal.scatter = clamp(value, 0, 1);
+    state.scatter = goal.scatter;
+    const percent = Math.round(goal.scatter * 100);
+    if (scatter.valueAsNumber !== percent)
+      scatter.value = percent;
+    const output = $('output[for="scatter"]');
+    const label = scatter.value + "%";
+    if (output.value !== label)
+      output.value = label;
+    dirty = true;
+  }
+  dissolve.onclick = () => {
+    const direction = dissolve.classList.contains("return") ? -1 : 1;
+    if (playing || !reduced.matches) {
+      updateSweep(direction);
+      if (!playing)
+        setPlaying(true);
+    } else {
+      setProgress(direction > 0 ? 1 : 0);
+      updateSweep(0);
+    }
+  };
+  scatter.oninput = () => {
+    setProgress(scatter.valueAsNumber / 100);
+    updateSweep(0);
+  };
+  wind.oninput = () => {
+    goal.wind = wind.valueAsNumber / 45;
+    $('output[for="wind"]').value = wind.value + "%";
+  };
+  motion.oninput = () => {
+    speed = motion.valueAsNumber / 100;
+    $('output[for="speed"]').value = speed.toFixed(2) + "×";
+  };
+  function resetSettings() {
+    setFocusMode();
+    for (const slider of [aperture, scatter, wind, motion]) {
+      slider.value = slider.defaultValue;
+      slider.oninput();
+    }
+  }
+  $("#default").onclick = resetSettings;
+  resetSettings();
+  var sound;
+  var audio = $("#audio");
+  var full = $("#full");
+  audio.hidden = !window.AudioContext;
+  audio.onclick = () => {
+    sound ??= atmosphere();
+    audio.ariaPressed = String(audio.ariaPressed !== "true");
+    sound(audio.ariaPressed === "true");
+  };
+  full.hidden = !document.fullscreenEnabled;
+  full.onclick = async () => {
+    if (!document.fullscreenEnabled)
+      return;
+    try {
+      if (document.fullscreenElement)
+        await document.exitFullscreen();
+      else
+        await document.documentElement.requestFullscreen();
+    } catch {
+      notice("Fullscreen is unavailable in this window.");
+      setTimeout(() => $("#notice").hidden = true, 2500);
+    }
+  };
+  document.onfullscreenchange = () => full.ariaPressed = String(!!document.fullscreenElement);
+  var pointers = new Map;
+  var tapId;
+  var hold;
+  var brushing = false;
+  var origin;
+  function point(e) {
+    return [e.clientX, e.clientY];
+  }
+  function positionBrush([x, y]) {
+    state.brush[0] = (x - innerWidth / 2) / (innerHeight * lens);
+    state.brush[1] = (0.5 - y / innerHeight) / lens;
+    dirty = true;
+  }
+  function stopBrush() {
+    clearTimeout(hold);
+    brushing = false;
+    canvas.classList.remove("sweep");
+  }
+  function zoomBy(factor) {
+    goal.zoom = clamp(goal.zoom * factor, 0.16, 2.7);
+  }
+  function orbit(x, y) {
+    goal.yaw -= x;
+    goal.pitch = clamp(goal.pitch + y, -1.53, 1.53);
+  }
+  function pan(dx, dy) {
+    const { yaw, pitch, zoom } = state;
+    const k = cameraDistance(zoom, innerWidth, innerHeight) / (innerHeight * lens);
+    const a = Math.sin(yaw), b = Math.cos(yaw), s = Math.sin(pitch);
+    const delta = [-dx * b - dy * a * s, dy * Math.cos(pitch), dx * a - dy * b * s];
+    goal.target = goal.target.map((v, i) => clamp(v + delta[i] * k, -1.45, 1.45));
+  }
+  canvas.oncontextmenu = (e) => e.preventDefault();
+  canvas.onpointerdown = (e) => {
+    tapId = pointers.size === 0 && e.button === 0 && !e.shiftKey ? e.pointerId : null;
+    togglePanel(false);
+    canvas.setPointerCapture(e.pointerId);
+    origin = point(e);
+    pointers.set(e.pointerId, origin);
+    stopBrush();
+    if (pointers.size === 1 && e.button === 0 && !e.shiftKey)
+      hold = setTimeout(() => {
+        tapId = null;
+        brushing = true;
+        canvas.classList.add("sweep");
+        positionBrush(pointers.get(e.pointerId));
+      }, 350);
+  };
+  canvas.onpointermove = (e) => {
+    const prev = pointers.get(e.pointerId);
+    if (!prev)
+      return;
+    const next = point(e), dx = next[0] - prev[0], dy = next[1] - prev[1];
+    pointers.set(e.pointerId, next);
+    if (brushing)
+      return positionBrush(next);
+    if (Math.hypot(next[0] - origin[0], next[1] - origin[1]) > 5) {
+      tapId = null;
+      clearTimeout(hold);
+    } else if (tapId === e.pointerId)
+      return;
+    if (pointers.size === 2) {
+      const other = [...pointers.values()].find((p) => p !== next);
+      const span = (p) => Math.max(5, Math.hypot(p[0] - other[0], p[1] - other[1]));
+      zoomBy(span(prev) / span(next));
+      pan(dx / 2, dy / 2);
+    } else if (e.shiftKey || e.buttons === 2)
+      pan(dx, dy);
+    else
+      orbit(dx * 4 / innerHeight, dy * 4 / innerHeight);
+  };
+  function release(e) {
+    if (e.type === "pointerup" && tapId === e.pointerId)
+      focusHere(e);
+    tapId = null;
+    pointers.delete(e.pointerId);
+    stopBrush();
+    showControls();
+  }
+  canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = release;
+  canvas.onwheel = (e) => {
+    e.preventDefault();
+    zoomBy(Math.exp(clamp(e.deltaY * (e.deltaMode ? 16 : 1) * (e.ctrlKey ? 0.009 : 0.0012), -0.45, 0.45)));
+    showControls();
+  };
+  document.addEventListener("click", (event) => {
+    if (event.detail > 0)
+      event.target.closest("button")?.blur();
+  });
+  window.onkeydown = (e) => {
+    if (e.altKey || e.ctrlKey || e.metaKey)
+      return;
+    showControls();
+    if (e.key === "Escape") {
+      togglePanel(false);
+      return;
+    }
+    if (e.target.matches("input") || e.target.matches("button:focus-visible") && e.key === " ")
+      return;
+    const actions = {
+      " ": () => setPlaying(!playing),
+      r: resetCamera,
+      a: () => setFocusMode(),
+      w: () => {
+        if (!e.repeat)
+          dissolve.click();
+      },
+      f: () => full.click(),
+      arrowleft: () => orbit(-0.14, 0),
+      arrowright: () => orbit(0.14, 0),
+      arrowup: () => orbit(0, 0.12),
+      arrowdown: () => orbit(0, -0.12),
+      "=": () => zoomBy(0.85),
+      "+": () => zoomBy(0.85),
+      "-": () => zoomBy(1 / 0.85)
+    };
+    const action = actions[e.key.toLowerCase()];
+    if (action) {
+      e.preventDefault();
+      action();
+    }
+  };
+  window.onpointermove = window.onpointerdown = showControls;
+  showControls();
+  var last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = clamp((now - last) / 1000, 0, 0.08);
+    last = now;
+    if (!scene || document.hidden)
+      return;
+    if (playing) {
+      state.time += dt * speed;
+      state.flow += dt * speed * state.wind;
+      if (sweep) {
+        setProgress(goal.scatter + sweep * dt * speed / 10);
+        if (goal.scatter === 0 || goal.scatter === 1)
+          updateSweep(0);
+      }
+      dirty = true;
+    }
+    function approach(a, b, rate) {
+      if (a === b)
+        return b;
+      dirty = true;
+      if (Math.abs(a - b) < 0.00005 || reduced.matches)
+        return b;
+      return b + (a - b) * Math.exp(-dt * rate);
+    }
+    for (const key of ["yaw", "pitch", "zoom", "wind"]) {
+      state[key] = approach(state[key], goal[key], 13);
+    }
+    state.target = state.target.map((v, i) => approach(v, goal.target[i], 14));
+    if (!manual) {
+      const next = clamp(scene.focusDistance(state, anchor), 0.1, 60);
+      if (goal.focus !== next)
+        displayFocus(next);
+      goal.focus = next;
+    }
+    state.focus = approach(state.focus, goal.focus, anchor || manual ? 7 : 15);
+    state.aperture = approach(state.aperture, goal.aperture, 14);
+    state.brush[2] = approach(state.brush[2], brushing ? 1 : 0, brushing ? 7 : 3);
+    if (dirty) {
+      scene.render(state);
+      dirty = false;
+    }
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</html>
