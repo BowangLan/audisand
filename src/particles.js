@@ -1,5 +1,5 @@
 import { particleMaterial } from "./material.js"
-import { surfaceVertex } from "./shaders.js"
+import { surfaceVertex, grainFragment } from "./shaders.js"
 
 export function seededRandom(seed = 225) {
   return () => {
@@ -77,6 +77,8 @@ export function particleObject({
   geometry,
   material = particleMaterial(),
   vertex = defaultVertex,
+  fragment = grainFragment,
+  additive = true,
   count = geometry.count,
   position = [0, 0, 0],
   rotation = [0, 0, 0],
@@ -96,6 +98,8 @@ export function particleObject({
     geometry,
     material,
     vertex,
+    fragment,
+    additive,
     count,
     position,
     rotation,

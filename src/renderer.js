@@ -45,12 +45,12 @@ export function renderer(canvas, objects = []) {
     diffuse = pass(shaders.diffuse),
     film = pass(shaders.film),
     sampleDepth = pass(shaders.sampleDepth)
-  function buffer(data, sizes) {
+  function buffer({ data, sizes, version }) {
     const vao = gl.createVertexArray()
     gl.bindVertexArray(vao)
     const vbo = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo)
-    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
+    gl.bufferData(gl.ARRAY_BUFFER, data, version == null ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW)
     const stride = sizes.reduce((a, b) => a + b)
     let offset = 0
     sizes.forEach((n, i) => {
@@ -58,20 +58,21 @@ export function renderer(canvas, objects = []) {
       gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, offset * 4)
       offset += n
     })
-    return { vao, vbo }
+    return { vao, vbo, version }
   }
   const programs = new Map()
   const buffers = new Map()
   let draws = []
   function prepare(object) {
-    const { vertex, geometry } = object
-    if (!programs.has(vertex)) {
-      const p = program(vertex, shaders.grainFragment)
+    const { vertex, fragment, geometry } = object
+    const key = vertex + "\0" + fragment
+    if (!programs.has(key)) {
+      const p = program(vertex, fragment)
       p.bindMaterial = materialBinder(gl, p)
-      programs.set(vertex, p)
+      programs.set(key, p)
     }
-    if (!buffers.has(geometry)) buffers.set(geometry, buffer(geometry.data, geometry.sizes))
-    return { object, shader: programs.get(vertex), vao: buffers.get(geometry).vao }
+    if (!buffers.has(geometry)) buffers.set(geometry, buffer(geometry))
+    return { object, shader: programs.get(key), gpu: buffers.get(geometry) }
   }
   // Reconcile only when membership or geometry changes. A material or
   // transform edit is read directly by the next render, with no new uploads.
@@ -79,17 +80,17 @@ export function renderer(canvas, objects = []) {
     draws = next.map(prepare)
     gl.bindVertexArray(null)
     const geometries = new Set(next.map((object) => object.geometry))
-    const vertices = new Set(next.map((object) => object.vertex))
+    const active = new Set(draws.map((draw) => draw.shader))
     for (const [geometry, { vao, vbo }] of buffers) {
       if (geometries.has(geometry)) continue
       gl.deleteVertexArray(vao)
       gl.deleteBuffer(vbo)
       buffers.delete(geometry)
     }
-    for (const [vertex, shader] of programs) {
-      if (vertices.has(vertex)) continue
+    for (const [key, shader] of programs) {
+      if (active.has(shader)) continue
       gl.deleteProgram(shader.id)
-      programs.delete(vertex)
+      programs.delete(key)
     }
   }
   setObjects(objects)
@@ -236,10 +237,16 @@ export function renderer(canvas, objects = []) {
     // Finish every packed surface before any additive glints. Picking uses
     // the same transforms and materials, with the depth bias disabled.
     function drawParticles(core) {
-      for (const { object, shader, vao } of draws) {
-        const { material } = object
+      for (const { object, shader, gpu } of draws) {
+        const { material, geometry } = object
         if (!object.visible || !material.opacity || !material.size) continue
         if ((core && !object.packed) || (object.erodes && scatter >= 1)) continue
+        if (!core && !pick && !object.additive) continue
+        if (geometry.version !== gpu.version) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vbo)
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, geometry.data)
+          gpu.version = geometry.version
+        }
         use(shader)
         gl.uniform1i(shader.core, core)
         gl.uniform1i(shader.layer, object.layer)
@@ -249,7 +256,7 @@ export function renderer(canvas, objects = []) {
         gl.uniformMatrix3fv(shader.objectRotation, false, rotationMatrix(object.rotation))
         gl.uniform1f(shader.objectScale, object.scale)
         shader.bindMaterial(material)
-        gl.bindVertexArray(vao)
+        gl.bindVertexArray(gpu.vao)
         gl.drawArrays(gl.POINTS, 0, object.count)
       }
     }
@@ -304,5 +311,5 @@ export function renderer(canvas, objects = []) {
     }
     gl.deleteTexture(depth.tex)
   }
-  return { setObjects, resize, render, focusAt, focusDistance, dispose }
+  return { setObjects, resize, render, camera, focusAt, focusDistance, dispose }
 }

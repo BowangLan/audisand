@@ -1,6 +1,8 @@
 import { renderer, lens, cameraDistance } from "./renderer.js"
-import { audisand as createObjects } from "./scene.js"
+import { audisand, granularScene } from "./scene.js"
 import { atmosphere } from "./sound.js"
+
+const setup = { createObjects: audisand, granularScene }
 
 const $ = (s) => document.querySelector(s)
 const canvas = $("canvas"),
@@ -18,6 +20,7 @@ const goal = {
   focus: cameraDistance(home.zoom, innerWidth, innerHeight) - 0.16,
 }
 const state = { ...goal, time: 3, flow: 3, target: [0, 0, 0], brush: [0, 0, 0] }
+let objects, experiment, sand
 let playing = !reduced.matches,
   speed = 1,
   scene,
@@ -28,7 +31,8 @@ function notice(text) {
   $("#notice").textContent = text
 }
 try {
-  scene = renderer(canvas, createObjects())
+  objects = setup.createObjects()
+  scene = renderer(canvas, objects)
 } catch (error) {
   notice(error.message)
   throw error
@@ -49,7 +53,7 @@ canvas.addEventListener("webglcontextlost", (event) => {
   notice("Restoring the scene…")
 })
 canvas.addEventListener("webglcontextrestored", () => {
-  scene = renderer(canvas, createObjects())
+  scene = renderer(canvas, sand ? experiment.objects : objects)
   resize()
   $("#notice").hidden = true
 })
@@ -150,6 +154,12 @@ const dissolve = $("#dissolve"),
 let sweep = 0
 function updateSweep(direction) {
   sweep = direction
+  if (sand) {
+    dissolve.classList.toggle("return", sand.dropped)
+    dissolve.querySelector("span").textContent = sand.dropped ? "Repack" : "Drop"
+    dissolve.title = sand.dropped ? "Repack the whale (W)" : "Release the sand (W)"
+    return
+  }
   const reverse = sweep > 0 || (sweep === 0 && goal.scatter >= 0.999)
   dissolve.classList.toggle("return", reverse)
   dissolve.querySelector("span").textContent = reverse ? "Reform" : "Dissolve"
@@ -166,6 +176,18 @@ function setProgress(value) {
   dirty = true
 }
 dissolve.onclick = () => {
+  if (sand) {
+    if (sand.dropped) {
+      state.brush[2] = 0
+      sand.reset()
+    } else {
+      sand.drop()
+      setPlaying(true)
+    }
+    updateSweep(0)
+    dirty = true
+    return
+  }
   const direction = dissolve.classList.contains("return") ? -1 : 1
   if (playing || !reduced.matches) {
     updateSweep(direction)
@@ -187,9 +209,42 @@ motion.oninput = () => {
   speed = motion.valueAsNumber / 100
   $('output[for="speed"]').value = speed.toFixed(2) + "×"
 }
-function resetSettings() {
+const physicsMode = $("#physics"),
+  friction = $("#friction"),
+  gravity = $("#gravity")
+physicsMode.hidden = !setup.granularScene
+friction.oninput = () => {
+  const value = friction.valueAsNumber / 100
+  if (sand) sand.physics.friction = value
+  $('output[for="friction"]').value = value.toFixed(2)
+}
+gravity.oninput = () => {
+  const value = gravity.valueAsNumber / 100
+  if (sand) sand.physics.gravity[1] = -0.85 * value
+  $('output[for="gravity"]').value = value.toFixed(2) + "×"
+}
+function setPhysics(enabled) {
+  if (enabled === !!sand || physicsMode.hidden) return
+  state.brush[2] = 0
+  if (enabled) {
+    experiment ??= setup.granularScene(objects)
+    sand = experiment.sand
+    sand.reset()
+    gravity.oninput()
+    friction.oninput()
+  } else sand = null
+  scene?.setObjects(enabled ? experiment.objects : objects)
+  physicsMode.ariaPressed = String(enabled)
+  $("#sand-controls").hidden = !enabled
+  $("#dispersal").hidden = enabled
+  updateSweep(0)
   setFocusMode()
-  for (const slider of [aperture, scatter, wind, motion]) {
+}
+physicsMode.onclick = () => setPhysics(!sand)
+function resetSettings() {
+  setPhysics(false)
+  setFocusMode()
+  for (const slider of [aperture, scatter, wind, motion, friction, gravity]) {
     slider.value = slider.defaultValue
     slider.oninput()
   }
@@ -324,6 +379,9 @@ window.onkeydown = (e) => {
     w: () => {
       if (!e.repeat) dissolve.click()
     },
+    g: () => {
+      if (!e.repeat) setPhysics(!sand)
+    },
     f: () => full.click(),
     arrowleft: () => orbit(-0.14, 0),
     arrowright: () => orbit(0.14, 0),
@@ -374,6 +432,7 @@ function frame(now) {
   state.focus = approach(state.focus, goal.focus, anchor || manual ? 7 : 15)
   state.aperture = approach(state.aperture, goal.aperture, 14)
   state.brush[2] = approach(state.brush[2], brushing ? 1 : 0, brushing ? 7 : 3)
+  if (sand && playing) sand.advance(dt * speed, state, scene.camera(state))
   if (dirty) {
     scene.render(state)
     dirty = false

@@ -150,3 +150,11 @@ void deform(inout vec3 p,inout vec3 n,float pose,inout float phase,inout float w
   n=orient(n,pose);
 }
 `
+
+// Sample a cross-section from its spine to the same skin used for rendering.
+export function torsoInterior(random) {
+  const [x, y, z] = torso(random(), random())
+  const center = curve(spine, (1.17 - x) / 2.37)
+  const r = Math.sqrt(random())
+  return [x, center + (y - center) * r, z * r]
+}

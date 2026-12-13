@@ -44,8 +44,10 @@ input::-moz-range-thumb{background:var(--gold);border:0;height:11px;width:11px;b
 .lens{margin-bottom:17px;border-bottom:1px solid #ecd8b437}
 .lens-heading{display:flex;align-items:center;justify-content:space-between;margin:-5px 0 12px;letter-spacing:.16em;font-size:11px;color:var(--gold);text-transform:uppercase}
 #auto{font-size:12px;height:32px;padding:0;gap:7px;color:#dfd8cc}
-#auto::before{content:"";width:7px;height:7px;border:1px solid var(--gold);border-radius:50%}
-#auto[aria-pressed=true]::before{background:var(--gold)}
+#physics{width:100%;justify-content:space-between;padding:0;margin:-10px 0 6px;font-size:13px;letter-spacing:.04em}
+#physics span{margin-left:auto;color:var(--gold)}
+#auto::before,#physics::after{content:"";width:7px;height:7px;border:1px solid var(--gold);border-radius:50%}
+#auto[aria-pressed=true]::before,#physics[aria-pressed=true]::after{background:var(--gold)}
 #notice{position:fixed;top:45%;left:10%;width:80%;text-align:center}
 @media(pointer:coarse){.touch{display:inline}.mouse{display:none}}
 @media(max-width:1060px){.hint{gap:10px;letter-spacing:0;font-size:11px}}
@@ -97,8 +99,19 @@ input::-moz-range-thumb{background:var(--gold);border:0;height:11px;width:11px;b
       <label for="aperture">Aperture <output for="aperture"></output></label>
       <input id="aperture" type="range" min="0" max="9" value="5" aria-description="Wider apertures give a shallower depth of field">
     </div>
-    <label for="scatter">Dispersal <output for="scatter"></output></label>
-    <input id="scatter" type="range" min="0" max="100" value="0">
+    <button id="physics" aria-pressed="false" aria-label="Granular physics" title="Toggle granular physics (G)">
+      Granular physics<span class="off">Off</span><span class="on">On</span>
+    </button>
+    <div id="sand-controls" hidden>
+      <label for="friction">Friction <output for="friction"></output></label>
+      <input id="friction" type="range" min="0" max="120" step="5" value="65">
+      <label for="gravity">Gravity <output for="gravity"></output></label>
+      <input id="gravity" type="range" min="0" max="200" step="5" value="100">
+    </div>
+    <div id="dispersal">
+      <label for="scatter">Dispersal <output for="scatter"></output></label>
+      <input id="scatter" type="range" min="0" max="100" value="0">
+    </div>
     <label for="wind">Wind <output for="wind"></output></label>
     <input id="wind" type="range" min="-100" max="100" value="45">
     <label for="speed">Motion speed <output for="speed"></output></label>
@@ -572,6 +585,8 @@ void main(){
     geometry,
     material = particleMaterial(),
     vertex = defaultVertex,
+    fragment = grainFragment,
+    additive = true,
     count = geometry.count,
     position = [0, 0, 0],
     rotation = [0, 0, 0],
@@ -593,6 +608,8 @@ void main(){
       geometry,
       material,
       vertex,
+      fragment,
+      additive,
       count,
       position,
       rotation,
@@ -663,12 +680,12 @@ void main(){
     }
     const pass = (src) => program(screen, src);
     const sky2 = pass(sky), diffuse2 = pass(diffuse), film2 = pass(film), sampleDepth2 = pass(sampleDepth);
-    function buffer(data, sizes) {
+    function buffer({ data, sizes, version }) {
       const vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
       const vbo = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      gl.bufferData(gl.ARRAY_BUFFER, data, version == null ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW);
       const stride = sizes.reduce((a, b) => a + b);
       let offset = 0;
       sizes.forEach((n, i) => {
@@ -676,27 +693,28 @@ void main(){
         gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, offset * 4);
         offset += n;
       });
-      return { vao, vbo };
+      return { vao, vbo, version };
     }
     const programs = new Map;
     const buffers = new Map;
     let draws = [];
     function prepare(object) {
-      const { vertex, geometry } = object;
-      if (!programs.has(vertex)) {
-        const p = program(vertex, grainFragment);
+      const { vertex, fragment, geometry } = object;
+      const key = vertex + "\x00" + fragment;
+      if (!programs.has(key)) {
+        const p = program(vertex, fragment);
         p.bindMaterial = materialBinder(gl, p);
-        programs.set(vertex, p);
+        programs.set(key, p);
       }
       if (!buffers.has(geometry))
-        buffers.set(geometry, buffer(geometry.data, geometry.sizes));
-      return { object, shader: programs.get(vertex), vao: buffers.get(geometry).vao };
+        buffers.set(geometry, buffer(geometry));
+      return { object, shader: programs.get(key), gpu: buffers.get(geometry) };
     }
     function setObjects(next) {
       draws = next.map(prepare);
       gl.bindVertexArray(null);
       const geometries = new Set(next.map((object) => object.geometry));
-      const vertices = new Set(next.map((object) => object.vertex));
+      const active = new Set(draws.map((draw) => draw.shader));
       for (const [geometry, { vao, vbo }] of buffers) {
         if (geometries.has(geometry))
           continue;
@@ -704,11 +722,11 @@ void main(){
         gl.deleteBuffer(vbo);
         buffers.delete(geometry);
       }
-      for (const [vertex, shader] of programs) {
-        if (vertices.has(vertex))
+      for (const [key, shader] of programs) {
+        if (active.has(shader))
           continue;
         gl.deleteProgram(shader.id);
-        programs.delete(vertex);
+        programs.delete(key);
       }
     }
     setObjects(objects);
@@ -831,12 +849,19 @@ void main(){
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       function drawParticles(core) {
-        for (const { object, shader, vao } of draws) {
-          const { material } = object;
+        for (const { object, shader, gpu } of draws) {
+          const { material, geometry } = object;
           if (!object.visible || !material.opacity || !material.size)
             continue;
           if (core && !object.packed || object.erodes && scatter >= 1)
             continue;
+          if (!core && !pick && !object.additive)
+            continue;
+          if (geometry.version !== gpu.version) {
+            gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vbo);
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, geometry.data);
+            gpu.version = geometry.version;
+          }
           use(shader);
           gl.uniform1i(shader.core, core);
           gl.uniform1i(shader.layer, object.layer);
@@ -846,7 +871,7 @@ void main(){
           gl.uniformMatrix3fv(shader.objectRotation, false, rotationMatrix(object.rotation));
           gl.uniform1f(shader.objectScale, object.scale);
           shader.bindMaterial(material);
-          gl.bindVertexArray(vao);
+          gl.bindVertexArray(gpu.vao);
           gl.drawArrays(gl.POINTS, 0, object.count);
         }
       }
@@ -900,8 +925,343 @@ void main(){
       }
       gl.deleteTexture(depth2.tex);
     }
-    return { setObjects, resize, render, focusAt, focusDistance, dispose };
+    return { setObjects, resize, render, camera, focusAt, focusDistance, dispose };
   }
+
+  // src/dem.js
+  var stepSeconds = 1 / 240;
+  function contactGrid(min, max, diameter, capacity) {
+    const cellSize = Math.max(diameter, ...min.map((lo, i) => (max[i] - lo) / 160));
+    const [nx, ny, nz] = min.map((lo, i) => Math.ceil((max[i] - lo) / cellSize) + 2);
+    const head = new Int32Array(nx * ny * nz).fill(-1);
+    const next = new Int32Array(capacity);
+    const offsets = [];
+    for (let z = -1;z <= 1; z++)
+      for (let y = -1;y <= 1; y++)
+        for (let x = -1;x <= 1; x++)
+          offsets.push(x + nx * (y + ny * z));
+    function cell(x, y, z) {
+      const i = Math.min(nx - 2, Math.max(1, 1 + Math.floor((x - min[0]) / cellSize)));
+      const j = Math.min(ny - 2, Math.max(1, 1 + Math.floor((y - min[1]) / cellSize)));
+      const k = Math.min(nz - 2, Math.max(1, 1 + Math.floor((z - min[2]) / cellSize)));
+      return i + nx * (j + ny * k);
+    }
+    function insert(index, at) {
+      next[index] = head[at];
+      head[at] = index;
+    }
+    return { head, next, offsets, cell, insert };
+  }
+  function contactHistory(count) {
+    const head = new Int32Array(count);
+    let other = new Int32Array(count * 5);
+    let next = new Int32Array(other.length);
+    let displacement = new Float64Array(other.length * 6);
+    let used = 0;
+    function clear() {
+      head.fill(-1);
+      used = 0;
+    }
+    function lookup(i, j) {
+      for (let k = head[i];k !== -1; k = next[k])
+        if (other[k] === j)
+          return k * 6;
+      return -1;
+    }
+    function add(i, j, x, y, z, rx, ry, rz) {
+      if (used === other.length) {
+        const grow = (a) => {
+          const b = new a.constructor(a.length * 2);
+          b.set(a);
+          return b;
+        };
+        other = grow(other);
+        next = grow(next);
+        displacement = grow(displacement);
+      }
+      next[used] = head[i];
+      head[i] = used;
+      other[used] = j;
+      displacement[used * 6] = x;
+      displacement[used * 6 + 1] = y;
+      displacement[used * 6 + 2] = z;
+      displacement[used * 6 + 3] = rx;
+      displacement[used * 6 + 4] = ry;
+      displacement[used * 6 + 5] = rz;
+      used++;
+    }
+    clear();
+    return {
+      clear,
+      lookup,
+      add,
+      get displacement() {
+        return displacement;
+      }
+    };
+  }
+  function granularSystem(centers, {
+    radius = 0.02,
+    min = [-1.8, -0.75, -1],
+    max = [1.8, 1.25, 1],
+    gravity = [0, -0.85, 0],
+    drag = 1.1,
+    friction = 0.65,
+    rolling = 0.12
+  } = {}) {
+    const count = centers.length / 3;
+    const diameter = 2 * radius;
+    if (!Number.isInteger(count) || !count || !centers.every(Number.isFinite))
+      throw new RangeError("Expected finite XYZ triples");
+    if (!(diameter > 0) || min.length !== 3 || max.length !== 3 || !min.every((lo, i) => Number.isFinite(max[i] - lo) && max[i] - lo > diameter))
+      throw new RangeError("Invalid grain radius or bounds");
+    if (gravity.length !== 3 || !gravity.every(Number.isFinite) || ![drag, friction, rolling].every((value) => Number.isFinite(value) && value >= 0))
+      throw new RangeError("Invalid gravity, drag or contact coefficient");
+    const dt = stepSeconds;
+    const stiffness = 11000, damping = 42;
+    const kt = stiffness * 0.28, ct = damping * 0.24;
+    const kr = kt * radius * radius, cr = ct * radius * radius;
+    const invInertia = 2.5 / (radius * radius);
+    const rest = Float64Array.from(centers);
+    const position = rest.slice();
+    const velocity = new Float64Array(centers.length);
+    const spin = new Float64Array(centers.length);
+    const force = new Float64Array(centers.length);
+    const torque = new Float64Array(centers.length);
+    const fixed = new Uint8Array(count);
+    const grid = contactGrid(min, max, diameter, count);
+    let previous = contactHistory(count), current = contactHistory(count);
+    let remainder = 0;
+    const system = {
+      count,
+      radius,
+      min,
+      max,
+      position,
+      velocity,
+      spin,
+      fixed,
+      gravity,
+      air: [0, 0, 0],
+      drag,
+      friction,
+      rolling,
+      step,
+      advance,
+      reset
+    };
+    function reset(held = false) {
+      position.set(rest);
+      velocity.fill(0);
+      spin.fill(0);
+      fixed.fill(held ? 1 : 0);
+      previous.clear();
+      remainder = 0;
+    }
+    function contact(i, j, nx, ny, nz, overlap) {
+      const a = 3 * i, b = 3 * j;
+      const arm = j < 0 ? radius - overlap : radius - 0.5 * overlap;
+      const vx = velocity[a] - (j < 0 ? 0 : velocity[b]);
+      const vy = velocity[a + 1] - (j < 0 ? 0 : velocity[b + 1]);
+      const vz = velocity[a + 2] - (j < 0 ? 0 : velocity[b + 2]);
+      const vn = vx * nx + vy * ny + vz * nz;
+      const load = stiffness * overlap - damping * vn;
+      if (load <= 0)
+        return;
+      const wx = spin[a] + (j < 0 ? 0 : spin[b]);
+      const wy = spin[a + 1] + (j < 0 ? 0 : spin[b + 1]);
+      const wz = spin[a + 2] + (j < 0 ? 0 : spin[b + 2]);
+      const ux = vx - vn * nx + arm * (ny * wz - nz * wy);
+      const uy = vy - vn * ny + arm * (nz * wx - nx * wz);
+      const uz = vz - vn * nz + arm * (nx * wy - ny * wx);
+      const k = previous.lookup(i, j);
+      const memory = previous.displacement;
+      let sx = k < 0 ? 0 : memory[k];
+      let sy = k < 0 ? 0 : memory[k + 1];
+      let sz = k < 0 ? 0 : memory[k + 2];
+      const normal = sx * nx + sy * ny + sz * nz;
+      sx += ux * dt - nx * normal;
+      sy += uy * dt - ny * normal;
+      sz += uz * dt - nz * normal;
+      let tx = -kt * sx - ct * ux, ty = -kt * sy - ct * uy, tz = -kt * sz - ct * uz;
+      const limit = system.friction * load;
+      const squared = tx * tx + ty * ty + tz * tz;
+      if (squared > limit * limit) {
+        const ratio = limit / Math.sqrt(squared);
+        tx *= ratio;
+        ty *= ratio;
+        tz *= ratio;
+        sx = -(tx + ct * ux) / kt;
+        sy = -(ty + ct * uy) / kt;
+        sz = -(tz + ct * uz) / kt;
+      }
+      const fx = load * nx + tx, fy = load * ny + ty, fz = load * nz + tz;
+      const ax = arm * (nz * ty - ny * tz);
+      const ay = arm * (nx * tz - nz * tx);
+      const az = arm * (ny * tx - nx * ty);
+      const rx = spin[a] - (j < 0 ? 0 : spin[b]);
+      const ry = spin[a + 1] - (j < 0 ? 0 : spin[b + 1]);
+      const rz = spin[a + 2] - (j < 0 ? 0 : spin[b + 2]);
+      let mx = kr * ((k < 0 ? 0 : memory[k + 3]) + dt * rx) + cr * rx;
+      let my = kr * ((k < 0 ? 0 : memory[k + 4]) + dt * ry) + cr * ry;
+      let mz = kr * ((k < 0 ? 0 : memory[k + 5]) + dt * rz) + cr * rz;
+      const maxMoment = system.rolling * radius * load;
+      const moment2 = mx * mx + my * my + mz * mz;
+      if (moment2 > maxMoment * maxMoment) {
+        const ratio = maxMoment / Math.sqrt(moment2);
+        mx *= ratio;
+        my *= ratio;
+        mz *= ratio;
+      }
+      current.add(i, j, sx, sy, sz, (mx - cr * rx) / kr, (my - cr * ry) / kr, (mz - cr * rz) / kr);
+      force[a] += fx;
+      force[a + 1] += fy;
+      force[a + 2] += fz;
+      torque[a] += ax - mx;
+      torque[a + 1] += ay - my;
+      torque[a + 2] += az - mz;
+      if (j >= 0) {
+        force[b] -= fx;
+        force[b + 1] -= fy;
+        force[b + 2] -= fz;
+        torque[b] += ax + mx;
+        torque[b + 1] += ay + my;
+        torque[b + 2] += az + mz;
+      }
+    }
+    function step() {
+      force.fill(0);
+      torque.fill(0);
+      current.clear();
+      grid.head.fill(-1);
+      for (let i = 0;i < count; i++) {
+        const a = 3 * i;
+        const x = position[a], y = position[a + 1], z = position[a + 2];
+        if (!fixed[i]) {
+          if (x < min[0] + radius)
+            contact(i, -1, 1, 0, 0, min[0] + radius - x);
+          if (x > max[0] - radius)
+            contact(i, -2, -1, 0, 0, x - max[0] + radius);
+          if (y < min[1] + radius)
+            contact(i, -3, 0, 1, 0, min[1] + radius - y);
+          if (y > max[1] - radius)
+            contact(i, -4, 0, -1, 0, y - max[1] + radius);
+          if (z < min[2] + radius)
+            contact(i, -5, 0, 0, 1, min[2] + radius - z);
+          if (z > max[2] - radius)
+            contact(i, -6, 0, 0, -1, z - max[2] + radius);
+        }
+        const at = grid.cell(x, y, z);
+        for (let n = 0;n < 27; n++) {
+          for (let j = grid.head[at + grid.offsets[n]];j >= 0; j = grid.next[j]) {
+            if (fixed[i] && fixed[j])
+              continue;
+            const b = 3 * j;
+            const dx = x - position[b], dy = y - position[b + 1], dz = z - position[b + 2];
+            const d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 >= diameter * diameter)
+              continue;
+            const d = Math.sqrt(d2);
+            if (d === 0)
+              contact(i, j, 1, 0, 0, diameter);
+            else
+              contact(i, j, dx / d, dy / d, dz / d, diameter - d);
+          }
+        }
+        grid.insert(i, at);
+      }
+      const old = previous;
+      previous = current;
+      current = old;
+      for (let i = 0;i < count; i++) {
+        if (fixed[i])
+          continue;
+        for (let axis = 0;axis < 3; axis++) {
+          const a = i * 3 + axis;
+          velocity[a] += dt * (force[a] + system.gravity[axis] + system.drag * (system.air[axis] - velocity[a]));
+          spin[a] += dt * torque[a] * invInertia;
+          position[a] += dt * velocity[a];
+        }
+      }
+    }
+    function advance(seconds, beforeStep) {
+      if (!Number.isFinite(seconds) || seconds < 0)
+        throw new RangeError("Invalid step duration");
+      remainder = Math.min(remainder + seconds, 12 * dt);
+      while (remainder >= dt - 0.000000000001) {
+        beforeStep?.(dt);
+        step();
+        remainder -= dt;
+      }
+    }
+    return system;
+  }
+
+  // src/sand-shaders.js
+  var sphereVertex = `#version 300 es
+${common}
+${project}
+layout(location=0) in vec4 centerRadius;
+layout(location=1) in vec4 marking;
+layout(location=2) in float visibility;
+out float light;
+out vec4 surface;
+out vec3 bodyColor;
+void main(){
+  vec3 p=camera(worldPoint(centerRadius.xyz));
+  float r=centerRadius.w*objectScale*uMaterial.size;
+  project(p);
+  gl_PointSize=max(1.,2.*r*res.y*lens/(-p.z));
+  float seed=marking.w;
+  float ice=smoothstep(.04,.58,marking.x);
+  vec3 pigment=mix(uMaterial.baseColor,uMaterial.lightColor,.48+.4*seed);
+  pigment=mix(pigment,uMaterial.undersideColor,ice);
+  pigment=mix(pigment,uMaterial.highlightColor,clamp(.56*marking.y,0.,1.));
+  bodyColor=pigment*uMaterial.color*marking.z*mix(1.,.48+.94*seed,uMaterial.grainVariation);
+  light=.34+.66*visibility;
+  surface=vec4(-p.z,r,seed,marking.y);
+}`;
+  var sphereFragment = `#version 300 es
+${common}
+${materialGLSL}
+in vec4 surface;
+in float light;
+in vec3 bodyColor;
+out vec4 color;
+void main(){
+  vec2 p=(gl_PointCoord*2.-1.)*vec2(1.,-1.);
+  float d=dot(p,p);
+  if(d>1.)discard;
+  vec3 normal=vec3(p,sqrt(1.-d));
+  float depth=surface.x-surface.y*normal.z;
+  if(depth<.03)discard;
+  // The lens postprocess subtracts shadowBias from the core depth.
+  gl_FragDepth=1.0005-.03/(depth+(picking?0.:shadowBias));
+  vec3 L=normalize(vec3(.65,1.,.26))*view;
+  float diffuse=max(0.,dot(normal,L));
+  float shine=pow(max(0.,dot(normal,normalize(L+vec3(0.,0.,1.)))),uMaterial.shininess);
+  float seed=surface.z;
+  float roughness=hash(floor(p*9.)+seed*65.);
+  float glint=uMaterial.sparkle*pow(seed,uMaterial.sparkleExponent)
+            *(.6+.4*sin(time*uMaterial.sparkleSpeed*2.3+seed*135.));
+  vec3 c=bodyColor*(uMaterial.ambient+uMaterial.diffuse*diffuse+.15*normal.z);
+  c+=uMaterial.highlightColor*shine*(.55*uMaterial.reflectivity+glint);
+  c+=bodyColor*(.07*uMaterial.rim*d+.11*surface.w+glint*.46);
+  c*=light*(.74+.52*roughness);
+  color=vec4(c*exposure*uMaterial.emission,uMaterial.opacity);
+}`;
+  var bedVertex = `#version 300 es
+${common}
+${project}
+layout(location=0) in vec4 seed;
+void main(){
+  vec3 p=worldPoint(vec3((seed.x-.5)*5.,0.,(seed.y-.5)*3.));
+  float fade=1.-smoothstep(1.15,2.45,length(p.xz));
+  float wave=noise(p.xz*vec2(2.2,8.)+1.3*noise(p.xz*3.));
+  tint=mix(uMaterial.baseColor,uMaterial.lightColor,wave*wave);
+  tint*=fade*(.04+.23*seed.z+.46*pow(seed.w,12.));
+  grain(camera(p),1.+seed.z*.9,1.);
+}`;
 
   // src/whale.js
   var { cos, sin, abs, pow, PI, exp } = Math;
@@ -1066,6 +1426,177 @@ void deform(inout vec3 p,inout vec3 n,float pose,inout float phase,inout float w
   n=orient(n,pose);
 }
 `;
+  function torsoInterior(random) {
+    const [x, y, z] = torso(random(), random());
+    const center = curve(spine, (1.17 - x) / 2.37);
+    const r = Math.sqrt(random());
+    return [x, center + (y - center) * r, z * r];
+  }
+
+  // src/sand.js
+  function packWhale(geometry) {
+    const radius = 0.0155;
+    const min = [-1.76, -0.76, -1.05], max = [1.76, 1.2, 1.05];
+    const diameter = radius * 2;
+    const interiorSamples = 50000;
+    const grid = contactGrid(min, max, diameter, Math.ceil(geometry.count / 5) + interiorSamples);
+    const m = rotationMatrix([0, -0.21, 0.23]);
+    const random = seededRandom(313);
+    const centers = [], colors = [];
+    function place(x, y, z, underside, gleam, shade) {
+      const px = m[0] * x + m[3] * y + m[6] * z;
+      const py = m[1] * x + m[4] * y + m[7] * z + 0.115;
+      const pz = m[2] * x + m[5] * y + m[8] * z;
+      const at = grid.cell(px, py, pz);
+      for (const offset of grid.offsets) {
+        for (let i = grid.head[at + offset];i >= 0; i = grid.next[i]) {
+          const dx = px - centers[3 * i], dy = py - centers[3 * i + 1], dz = pz - centers[3 * i + 2];
+          if (dx * dx + dy * dy + dz * dz < diameter * diameter)
+            return;
+        }
+      }
+      grid.insert(centers.length / 3, at);
+      centers.push(px, py, pz);
+      colors.push(underside, gleam, shade, random());
+    }
+    const { data } = geometry;
+    for (let p = 0;p < data.length; p += 5 * 10)
+      place(data[p], data[p + 1], data[p + 2], -data[p + 6], data[p + 3], data[p + 4]);
+    const skinCount = centers.length / 3;
+    for (let i = 0;i < interiorSamples; i++) {
+      const [x, y, z] = torsoInterior(random);
+      place(x, y, z, -y * 3, 0, 1);
+    }
+    const physics = granularSystem(centers, { radius, min, max, rolling: 0.22 });
+    physics.reset(true);
+    return { physics, colors, skinCount };
+  }
+  function brushForce(physics, brush, { matrix, eye }) {
+    const ray = eye.map((_, i) => matrix[i] * brush[0] + matrix[i + 3] * brush[1] - matrix[i + 6]);
+    const length = Math.hypot(...ray);
+    const [rx, ry, rz] = ray.map((x) => x / length);
+    const { position, velocity, fixed } = physics;
+    return (dt) => {
+      for (let i = 0;i < position.length; i += 3) {
+        const x = position[i] - eye[0], y = position[i + 1] - eye[1], z = position[i + 2] - eye[2];
+        const along = x * rx + y * ry + z * rz;
+        if (along < 0)
+          continue;
+        const dx = x - along * rx, dy = y - along * ry, dz = z - along * rz;
+        const d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 >= 0.19 ** 2)
+          continue;
+        fixed[i / 3] = 0;
+        const impulse = dt * brush[2] * (1 - d2 / 0.19 ** 2);
+        velocity[i] += impulse * (52 * dx - 3 * velocity[i]);
+        velocity[i + 1] += impulse * (52 * dy + 4 - 3 * velocity[i + 1]);
+        velocity[i + 2] += impulse * (52 * dz - 3 * velocity[i + 2]);
+      }
+    };
+  }
+  function lightField({ count, position, radius, min, max }) {
+    const spacing = radius * 2;
+    const span = (axis, slope) => Math.ceil((max[axis] - min[axis] + slope * (max[1] - min[1])) / spacing) + 4;
+    const width = span(0, 0.65), height = span(2, 0.26);
+    const heights2 = new Float32Array(width * height);
+    const cells = new Uint32Array(count);
+    const visibility = new Float32Array(count);
+    return () => {
+      heights2.fill(-Infinity);
+      for (let i = 0;i < count; i++) {
+        const y = position[i * 3 + 1];
+        const x = position[i * 3] - min[0] + 0.65 * (max[1] - y);
+        const z = position[i * 3 + 2] - min[2] + 0.26 * (max[1] - y);
+        const cell = 2 + Math.floor(x / spacing) + width * (2 + Math.floor(z / spacing));
+        cells[i] = cell;
+        heights2[cell] = Math.max(heights2[cell], y);
+      }
+      for (let i = 0;i < count; i++) {
+        let blocked = 0;
+        for (let dz = -1;dz <= 1; dz++)
+          for (let dx = -1;dx <= 1; dx++) {
+            const dy = heights2[cells[i] + dz * width + dx] - position[i * 3 + 1];
+            blocked += Math.max(0, Math.min(1, dy / spacing - 0.35));
+          }
+        visibility[i] = 1 - blocked / 9;
+      }
+      return visibility;
+    };
+  }
+  function sandWhale(surface) {
+    const { physics, colors, skinCount } = packWhale(surface);
+    const { count, radius, position, fixed } = physics;
+    const light = lightField(physics);
+    const data = new Float32Array(9 * count);
+    const geometry = { data, count, sizes: [4, 4, 1], version: 0 };
+    const object = particleObject({
+      geometry,
+      vertex: sphereVertex,
+      fragment: sphereFragment,
+      additive: false,
+      erodes: false,
+      material: particleMaterial({ shininess: 19, reflectivity: 0.42, sparkle: 1.15 })
+    });
+    const releaseAt = new Float32Array(count);
+    let lastRelease = 0;
+    for (let i = 0;i < count; i++) {
+      data[i * 9 + 3] = radius;
+      for (let j = 0;j < 4; j++)
+        data[i * 9 + 4 + j] = colors[i * 4 + j];
+      releaseAt[i] = Math.max(0, 0.92 + position[i * 3] * 0.66 + 0.18 * (colors[i * 4 + 3] - 0.5));
+      lastRelease = Math.max(lastRelease, releaseAt[i]);
+    }
+    function publish() {
+      const visibility = light();
+      for (let i = 0;i < count; i++) {
+        data[9 * i] = position[3 * i];
+        data[9 * i + 1] = position[3 * i + 1];
+        data[9 * i + 2] = position[3 * i + 2];
+        data[9 * i + 8] = visibility[i];
+      }
+      geometry.version++;
+    }
+    let elapsed = null, disturbed = false;
+    function reset() {
+      physics.reset(true);
+      elapsed = null;
+      disturbed = false;
+      publish();
+    }
+    function drop() {
+      elapsed = 0;
+    }
+    function advance(seconds, state, camera) {
+      const brush = state.brush[2] > 0.01 ? brushForce(physics, state.brush, camera) : null;
+      if (brush)
+        disturbed = true;
+      if (elapsed === null && !disturbed)
+        return;
+      physics.air[0] = -0.11 * state.wind * Math.max(1, Math.abs(state.wind));
+      physics.advance(seconds, (dt) => {
+        if (elapsed !== null && elapsed < lastRelease) {
+          elapsed += dt;
+          for (let i = 0;i < count; i++)
+            if (elapsed >= releaseAt[i])
+              fixed[i] = 0;
+        }
+        brush?.(dt);
+      });
+      publish();
+    }
+    publish();
+    return {
+      physics,
+      object,
+      skinCount,
+      advance,
+      drop,
+      reset,
+      get dropped() {
+        return elapsed !== null;
+      }
+    };
+  }
 
   // src/environment.js
   var world = `#version 300 es
@@ -1236,6 +1767,12 @@ void main(){
     });
     return [planet, whale, floor, streams, dust];
   }
+  function granularScene(objects) {
+    const [planet, whale, floor, , dust] = objects;
+    const sand = sandWhale(whale.geometry);
+    const bed = { ...floor, vertex: bedVertex, position: [0, sand.physics.min[1], 0] };
+    return { sand, objects: [{ ...planet, erodes: false }, sand.object, bed, dust] };
+  }
 
   // src/sound.js
   function atmosphere() {
@@ -1284,6 +1821,7 @@ void main(){
   }
 
   // src/main.js
+  var setup = { createObjects: audisand, granularScene };
   var $ = (s) => document.querySelector(s);
   var canvas = $("canvas");
   var play = $("#play");
@@ -1300,6 +1838,9 @@ void main(){
     focus: cameraDistance(home.zoom, innerWidth, innerHeight) - 0.16
   };
   var state = { ...goal, time: 3, flow: 3, target: [0, 0, 0], brush: [0, 0, 0] };
+  var objects;
+  var experiment;
+  var sand;
   var playing = !reduced.matches;
   var speed = 1;
   var scene;
@@ -1310,7 +1851,8 @@ void main(){
     $("#notice").textContent = text;
   }
   try {
-    scene = renderer(canvas, audisand());
+    objects = setup.createObjects();
+    scene = renderer(canvas, objects);
   } catch (error) {
     notice(error.message);
     throw error;
@@ -1328,7 +1870,7 @@ void main(){
     notice("Restoring the scene…");
   });
   canvas.addEventListener("webglcontextrestored", () => {
-    scene = renderer(canvas, audisand());
+    scene = renderer(canvas, sand ? experiment.objects : objects);
     resize();
     $("#notice").hidden = true;
   });
@@ -1429,6 +1971,12 @@ void main(){
   var sweep = 0;
   function updateSweep(direction) {
     sweep = direction;
+    if (sand) {
+      dissolve.classList.toggle("return", sand.dropped);
+      dissolve.querySelector("span").textContent = sand.dropped ? "Repack" : "Drop";
+      dissolve.title = sand.dropped ? "Repack the whale (W)" : "Release the sand (W)";
+      return;
+    }
     const reverse = sweep > 0 || sweep === 0 && goal.scatter >= 0.999;
     dissolve.classList.toggle("return", reverse);
     dissolve.querySelector("span").textContent = reverse ? "Reform" : "Dissolve";
@@ -1447,6 +1995,18 @@ void main(){
     dirty = true;
   }
   dissolve.onclick = () => {
+    if (sand) {
+      if (sand.dropped) {
+        state.brush[2] = 0;
+        sand.reset();
+      } else {
+        sand.drop();
+        setPlaying(true);
+      }
+      updateSweep(0);
+      dirty = true;
+      return;
+    }
     const direction = dissolve.classList.contains("return") ? -1 : 1;
     if (playing || !reduced.matches) {
       updateSweep(direction);
@@ -1469,9 +2029,46 @@ void main(){
     speed = motion.valueAsNumber / 100;
     $('output[for="speed"]').value = speed.toFixed(2) + "×";
   };
-  function resetSettings() {
+  var physicsMode = $("#physics");
+  var friction = $("#friction");
+  var gravity = $("#gravity");
+  physicsMode.hidden = !setup.granularScene;
+  friction.oninput = () => {
+    const value = friction.valueAsNumber / 100;
+    if (sand)
+      sand.physics.friction = value;
+    $('output[for="friction"]').value = value.toFixed(2);
+  };
+  gravity.oninput = () => {
+    const value = gravity.valueAsNumber / 100;
+    if (sand)
+      sand.physics.gravity[1] = -0.85 * value;
+    $('output[for="gravity"]').value = value.toFixed(2) + "×";
+  };
+  function setPhysics(enabled) {
+    if (enabled === !!sand || physicsMode.hidden)
+      return;
+    state.brush[2] = 0;
+    if (enabled) {
+      experiment ??= setup.granularScene(objects);
+      sand = experiment.sand;
+      sand.reset();
+      gravity.oninput();
+      friction.oninput();
+    } else
+      sand = null;
+    scene?.setObjects(enabled ? experiment.objects : objects);
+    physicsMode.ariaPressed = String(enabled);
+    $("#sand-controls").hidden = !enabled;
+    $("#dispersal").hidden = enabled;
+    updateSweep(0);
     setFocusMode();
-    for (const slider of [aperture, scatter, wind, motion]) {
+  }
+  physicsMode.onclick = () => setPhysics(!sand);
+  function resetSettings() {
+    setPhysics(false);
+    setFocusMode();
+    for (const slider of [aperture, scatter, wind, motion, friction, gravity]) {
       slider.value = slider.defaultValue;
       slider.oninput();
     }
@@ -1609,6 +2206,10 @@ void main(){
         if (!e.repeat)
           dissolve.click();
       },
+      g: () => {
+        if (!e.repeat)
+          setPhysics(!sand);
+      },
       f: () => full.click(),
       arrowleft: () => orbit(-0.14, 0),
       arrowright: () => orbit(0.14, 0),
@@ -1664,6 +2265,8 @@ void main(){
     state.focus = approach(state.focus, goal.focus, anchor || manual ? 7 : 15);
     state.aperture = approach(state.aperture, goal.aperture, 14);
     state.brush[2] = approach(state.brush[2], brushing ? 1 : 0, brushing ? 7 : 3);
+    if (sand && playing)
+      sand.advance(dt * speed, state, scene.camera(state));
     if (dirty) {
       scene.render(state);
       dirty = false;

@@ -1,7 +1,7 @@
 import { particleObject, surfaceGeometry } from "../src/particles.js"
 import { particleMaterial } from "../src/material.js"
 
-// Import rings as createObjects in src/main.js to try this with the usual camera and wind controls.
+// In src/main.js, import rings and set setup to { createObjects: rings }.
 export function rings() {
   const geometry = surfaceGeometry([
     {

@@ -1,3 +1,5 @@
+import { sandWhale } from "./sand.js"
+import { bedVertex } from "./sand-shaders.js"
 import { particleObject, seededRandom, seedGeometry } from "./particles.js"
 import { particleMaterial } from "./material.js"
 import { surfaceVertex } from "./shaders.js"
@@ -54,4 +56,13 @@ export function audisand() {
     lightColor: [1, 0.61, 0.27],
   })
   return [planet, whale, floor, streams, dust]
+}
+
+// Keep the sky and planet, but replace the moving shoals with the solver's
+// horizontal contact plane. Only the whale participates in the simulation.
+export function granularScene(objects) {
+  const [planet, whale, floor, , dust] = objects
+  const sand = sandWhale(whale.geometry)
+  const bed = { ...floor, vertex: bedVertex, position: [0, sand.physics.min[1], 0] }
+  return { sand, objects: [{ ...planet, erodes: false }, sand.object, bed, dust] }
 }

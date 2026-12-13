@@ -44,8 +44,10 @@ input::-moz-range-thumb{background:var(--gold);border:0;height:11px;width:11px;b
 .lens{margin-bottom:17px;border-bottom:1px solid #ecd8b437}
 .lens-heading{display:flex;align-items:center;justify-content:space-between;margin:-5px 0 12px;letter-spacing:.16em;font-size:11px;color:var(--gold);text-transform:uppercase}
 #auto{font-size:12px;height:32px;padding:0;gap:7px;color:#dfd8cc}
-#auto::before{content:"";width:7px;height:7px;border:1px solid var(--gold);border-radius:50%}
-#auto[aria-pressed=true]::before{background:var(--gold)}
+#physics{width:100%;justify-content:space-between;padding:0;margin:-10px 0 6px;font-size:13px;letter-spacing:.04em}
+#physics span{margin-left:auto;color:var(--gold)}
+#auto::before,#physics::after{content:"";width:7px;height:7px;border:1px solid var(--gold);border-radius:50%}
+#auto[aria-pressed=true]::before,#physics[aria-pressed=true]::after{background:var(--gold)}
 #notice{position:fixed;top:45%;left:10%;width:80%;text-align:center}
 @media(pointer:coarse){.touch{display:inline}.mouse{display:none}}
 @media(max-width:1060px){.hint{gap:10px;letter-spacing:0;font-size:11px}}
@@ -97,8 +99,19 @@ input::-moz-range-thumb{background:var(--gold);border:0;height:11px;width:11px;b
       <label for="aperture">Aperture <output for="aperture"></output></label>
       <input id="aperture" type="range" min="0" max="9" value="5" aria-description="Wider apertures give a shallower depth of field">
     </div>
-    <label for="scatter">Dispersal <output for="scatter"></output></label>
-    <input id="scatter" type="range" min="0" max="100" value="0">
+    <button id="physics" aria-pressed="false" aria-label="Granular physics" title="Toggle granular physics (G)">
+      Granular physics<span class="off">Off</span><span class="on">On</span>
+    </button>
+    <div id="sand-controls" hidden>
+      <label for="friction">Friction <output for="friction"></output></label>
+      <input id="friction" type="range" min="0" max="120" step="5" value="65">
+      <label for="gravity">Gravity <output for="gravity"></output></label>
+      <input id="gravity" type="range" min="0" max="200" step="5" value="100">
+    </div>
+    <div id="dispersal">
+      <label for="scatter">Dispersal <output for="scatter"></output></label>
+      <input id="scatter" type="range" min="0" max="100" value="0">
+    </div>
     <label for="wind">Wind <output for="wind"></output></label>
     <input id="wind" type="range" min="-100" max="100" value="45">
     <label for="speed">Motion speed <output for="speed"></output></label>
