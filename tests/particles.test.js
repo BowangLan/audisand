@@ -3,6 +3,7 @@ import { particleMaterial, materialBinder } from "../src/material.js"
 import {
   particleObject,
   surfaceGeometry,
+  volumeGeometry,
   seedGeometry,
   seededRandom,
   rotationMatrix,
@@ -36,6 +37,40 @@ test("finite differences stay on the patch and preserve normals at either edge",
   expect(geometry.data[7]).toBe(1)
 })
 
+test("volume grains span each section and reconstruct its center and boundary", () => {
+  const sample = (u, v) => [u, 2 + Math.cos(2 * Math.PI * v), Math.sin(2 * Math.PI * v), 0.3]
+  const patches = [{ sample, count: 1024, part: 2, flip: true }]
+  const random = seededRandom(23)
+  const { data, sizes, count } = volumeGeometry(patches, random)
+  expect(sizes).toEqual([3, 2, 3, 1, 1, 4])
+  expect(data).toEqual(volumeGeometry(patches, seededRandom(23)).data)
+  const reference = seededRandom(23)
+  surfaceGeometry(patches, reference)
+  expect(random()).toBe(reference())
+  let inner = 0,
+    outer = 0
+  for (let i = 0; i < data.length; i += 14) {
+    const [x, y, z, highlight, brightness, dx, dy, dz, seed, part, fraction] = data.subarray(
+      i,
+      i + 14,
+    )
+    expect([highlight, brightness, part]).toEqual([Math.fround(0.3), 1, 2])
+    expect(dx).toBe(0)
+    const [nx, ny, nz] = data.subarray(i + 11, i + 14)
+    expect(Math.hypot(nx, ny, nz)).toBeCloseTo(1, 6)
+    expect(ny * dy + nz * dz).toBeCloseTo(1, 5)
+    expect(y - fraction * dy).toBeCloseTo(2, 6)
+    expect(z - fraction * dz).toBeCloseTo(0, 6)
+    expect(Math.hypot(dy, dz)).toBeCloseTo(1, 6)
+    expect(Math.min(x, seed, fraction)).toBeGreaterThanOrEqual(0)
+    expect(Math.max(x, seed, fraction)).toBeLessThanOrEqual(1)
+    if (fraction < 0.5) inner++
+    if (fraction > 0.9) outer++
+  }
+  expect(inner / count).toBeGreaterThan(0.13)
+  expect(outer / count).toBeGreaterThan(0.23)
+})
+
 test("geometry is reproducible and object draw counts respect buffer capacity", () => {
   const seeds = seedGeometry(3, seededRandom(42))
   expect(seeds.data).toEqual(seedGeometry(3, seededRandom(42)).data)
@@ -44,6 +79,13 @@ test("geometry is reproducible and object draw counts respect buffer capacity", 
   const geometry = surfaceGeometry([{ sample: plane, count: 3 }])
   expect(() => particleObject({ geometry, count: 4 })).toThrow("capacity")
   expect(() => surfaceGeometry([{ sample: plane, count: 0.1 }])).toThrow()
+  expect(() =>
+    particleObject({
+      geometry: { ...geometry, sizes: [1, 1, 1, 1, 1, 1, 1] },
+      vertex: "custom",
+      dynamics: "update",
+    }),
+  ).toThrow("attributes 6 and 7")
 })
 
 test("material construction validates options and isolates color arrays", () => {
@@ -106,5 +148,18 @@ test("Audisand shares the seed buffer and preserves the draw order and pass memb
   expect(objects.filter((o) => o.erodes)).toEqual(objects.slice(0, 2))
   expect(new Set(objects.map((o) => o.geometry)).size).toBe(2)
   expect(new Set(objects.map((o) => o.vertex)).size).toBe(3)
-  expect(objects[1].geometry.data.every(Number.isFinite)).toBe(true)
+  const whale = objects[1]
+  expect(objects.filter((o) => o.dynamics)).toEqual([whale])
+  const { data } = whale.geometry
+  expect(data.every(Number.isFinite)).toBe(true)
+  // Check the torso, flippers, flukes and dorsal fin independently.
+  const inner = [0, 0, 0, 0]
+  const total = [0, 0, 0, 0]
+  for (let i = 0; i < data.length; i += 14) {
+    const part = data[i + 9]
+    total[part]++
+    if (data[i + 10] < 0.5) inner[part]++
+  }
+  expect(total).toEqual([250000, 42000, 30600, 8500])
+  expect(inner.every((n, part) => n > 0.15 * total[part])).toBe(true)
 })

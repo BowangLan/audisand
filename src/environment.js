@@ -113,10 +113,12 @@ void main(){
     tint=gold*(.17+.46*r*r)*(.59+.41*sin(a*3.-time*.18))*(.64+flicker);
   }
   vec3 rel=pos-center;
-  float start=clamp(.57+.19*rel.x*clamp(wind*4.,-1.,1.)+.26*fracture(rel)+.065*(q-.5),.24,.79);
+  float front=.57+.19*rel.x*clamp(wind*4.,-1.,1.)+.26*fracture(rel);
+  float start=clamp(front+.065*(q-.5),.24,.79);
+  float packedUntil=min(start,max(.24,front));
   float age=erode(pos,rel,n,start,vec3(q,r,seed.x));
   float lift=smoothstep(.0,.054,age);
   tint+=gold*(.05+.51*pow(r,4.))*lift;
   tint*=1.-smoothstep(.06,.21,age);
-  particle(surface,pos,vec3(.008,.019,.028)+tint*.084,density*(1.-smoothstep(.0,.04,age)),size,1.);
+  particle(surface,pos,vec3(.008,.019,.028)+tint*.084,density,packedUntil,size,1.);
 }`

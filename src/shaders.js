@@ -44,6 +44,7 @@ mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
 export const sky = `#version 300 es
 ${common}
 in vec2 uv;
+uniform int skyStyle;
 out vec4 color;
 float mist(vec2 p){
   float sum=0., amp=.5;
@@ -60,6 +61,55 @@ void main(){
   vec2 st=vec2(ray.x+.55*ray.z,ray.y+.33*ray.z);
   float n=mist(st*vec2(3.,6.)+vec2(time*.006,2.3));
   float air=mist(st*6.+n*1.8);
+  if(skyStyle==1){
+    vec3 source=normalize(vec3(-.42,.54,-1.));
+    float light=exp(-3.6*distance(ray,source));
+    float shaft=(ray.x+.42)/max(.13,.62-ray.y);
+    float shafts=mist(vec2(shaft*4.2+time*.053,ray.z+air*.13));
+    vec3 water=vec3(.006,.009,.036)+vec3(.014,.11,.17)*n;
+    water+=vec3(.07,.79,.88)*light*(.24+1.6*shafts*shafts);
+    water+=vec3(.38,.027,.08)*air*exp(-4.*distance(ray,normalize(vec3(.57,.16,-1.))));
+    color=vec4(water*smoothstep(-.65,.13,ray.y),0.);
+    return;
+  }
+  if(skyStyle==2){
+    float h=ray.y+.088;
+    vec3 dusk=mix(vec3(.02,.04,.105),vec3(.73,.319,.21),exp(-5.2*abs(h)));
+    vec3 toSun=normalize(vec3(0.,.13,0.)-eye);
+    float halo=exp(-11.*length(ray-toSun))*(1.-smoothstep(.36,.74,scatter));
+    dusk*=.35+.78*air;
+    dusk+=vec3(.94,.55,.22)*halo;
+    // Successive ridges extend the grain field to the horizon.
+    vec2 terrain=ray.xz*5.;
+    for(int i=0;i<3;i++){
+      float k=float(i);
+      float ridge=mist(terrain+k*7.)*(.068+.02*k)-.025-.029*k;
+      vec3 far=mix(vec3(.28,.122,.118),vec3(.024,.038,.077),k*.46);
+      dusk=mix(dusk,far,1.-smoothstep(ridge-.004,ridge+.004,h));
+    }
+    color=vec4(mix(vec3(.008,.014,.029),dusk,smoothstep(-.16,.01,h)),0.);
+    return;
+  }
+  if(skyStyle>=3){
+    vec3 colorA=vec3(.98,.38,.074), colorB=vec3(.128,.021,.008);
+    vec3 source=normalize(-eye);
+    float glow=.74*exp(-14.*length(ray-source));
+    if(skyStyle==4){
+      colorB=vec3(.148,.005,.024);
+      glow*=.53;
+    }else if(skyStyle==5){
+      colorA=vec3(1.,.43,.28);
+      colorB=vec3(.148,.012,.046);
+      glow=exp(-4.1*distance(ray,normalize(vec3(.54,.33,-1.))));
+    }else if(skyStyle==6){
+      colorA=vec3(1.,.415,.125);
+      colorB=vec3(.015,.174,.205);
+      glow=exp(-4.6*distance(ray,normalize(vec3(.42,.42,-1.))));
+    }
+    if(skyStyle<=4)glow*=1.-smoothstep(.38,.73,scatter);
+    color=vec4(vec3(.006,.006,.018)+colorB*n*air+colorA*glow*(.44+1.85*air),0.);
+    return;
+  }
   vec3 col=mix(vec3(.009,.014,.037),vec3(.017,.15,.184),pow(n,1.7));
   col+=vec3(.023,.124,.152)*air*exp(-6.*abs(ray.y+.07+n*.18));
   vec3 light=normalize(vec3(.54,.47,-.89));
@@ -70,7 +120,7 @@ void main(){
   col+=vec3(.39,.115,.058)*pow(max(0.,dot(ray,normalize(vec3(-.9,-.1,-.55)))),5.)*n;
   col+=vec3(.08,.16,.19)*pow(max(0.,dot(ray,normalize(vec3(.55,.45,.72)))),4.)*air;
   col*=1.-.86*smoothstep(.06,.7,-ray.y);
-  color=vec4(col,1.);
+  color=vec4(col,0.);
 }`
 
 export const project = `
@@ -83,10 +133,12 @@ vec3 worldPoint(vec3 point){
 }
 out vec3 tint;
 out float blur;
+out float looseLight;
 vec3 camera(vec3 pos){
   return (pos-eye)*view;
 }
 void project(vec3 p){
+  looseLight=0.;
   float d=-p.z;
   gl_Position=vec4(p.xy*lens*2.*vec2(res.y/res.x,1.),d*1.001-.06,d);
 }
@@ -113,6 +165,7 @@ precision highp float;
 ${materialGLSL}
 in vec3 tint;
 in float blur;
+in float looseLight;
 uniform bool picking,core;
 out vec4 color;
 void main(){
@@ -130,7 +183,7 @@ void main(){
   }
   gl_FragDepth=gl_FragCoord.z;
   float a=mix(exp(-uMaterial.falloff*d),(.43+.32*smoothstep(.43,.8,d))*(1.-smoothstep(.78,1.,d)),blur);
-  color=vec4(tint*a,1.);
+  color=vec4(tint*a,looseLight*a);
 }`
 
 export const windField = `
@@ -172,9 +225,15 @@ float erode(inout vec3 pos, vec3 material, vec3 n, float start, vec3 rnd){
 
 // Depth only belongs to the packed parts of a sculpture. The core disc
 // sits slightly behind its glint, so neighboring grains can catch light.
-void particle(vec3 surface,vec3 pos,vec3 shade,float density,float size,float strength){
+void particle(vec3 surface,vec3 pos,vec3 shade,float density,float packedUntil,float size,float strength){
+  // Retract the packed footprint as the grain loosens. Once it lifts off,
+  // its old position must contribute neither depth nor lens blur.
+  float coverage=1.-smoothstep(max(0.,packedUntil-.024),packedUntil,scatter);
+  density*=coverage;
   if(!core && !(picking && density>.5)){
     grain(camera(pos),size,strength);
+    // The lens has already spread these glints according to their own depth.
+    looseLight=(1.-coverage)*min(2.,dot(tint,vec3(1.5)));
     return;
   }
   if(density<=.001){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
@@ -184,7 +243,7 @@ void particle(vec3 surface,vec3 pos,vec3 shade,float density,float size,float st
   // At macro scale, gaps between glints would otherwise expose the far side.
   float closeUp=1.-smoothstep(.65,2.4,-p.z);
   float footprint=mix(size*12.,22.,closeUp)*uMaterial.size;
-  gl_PointSize=clamp(footprint*res.y/(-900.*p.z),1.45,44.);
+  gl_PointSize=clamp(footprint*res.y/(-900.*p.z),1.45,44.)*sqrt(coverage);
   if(core)gl_Position.z+=.06*(1.-p.z/(p.z-shadowBias));
   tint=picking?vec3(1.):shade*uMaterial.color;
   blur=picking?0.:density*uMaterial.opacity*mix(1.,.82,closeUp);
@@ -213,7 +272,10 @@ void main(){
   float r=hash(vec2(seed,31.));
   float worn=fracture(point);
   float edge=point.x*clamp(wind*4.,-1.,1.);
-  float start=clamp(.395+.242*edge+.38*worn+.065*(seed-.5)-.075*pow(r,7.),.008,.77);
+  float front=.395+.242*edge+.38*worn-.075*pow(r,7.);
+  float start=clamp(front+.065*(seed-.5),.008,.77);
+  // A late grain may linger, but cannot hold up a patch of surface alone.
+  float packedUntil=min(start,max(.008,front));
   // The released grains retain the pose they had at release.
   float pose=time-10.*max(0.,scatter-start);
   vec3 p=point, n=normal;
@@ -241,12 +303,12 @@ void main(){
   pos.yz+=drift*.16*vec2(cos(phase+q*5.+drift*6.),sin(phase+q*5.+drift*6.));
   float age=erode(pos,point,axis,start,vec3(q,r,seed));
   float airborne=smoothstep(.0,.075,age);
-  shadeSurface(surface,pos,axis,field,q,drift,start,age,airborne);
+  shadeSurface(surface,pos,axis,field,q,drift,start,packedUntil,age,airborne);
 }`
 }
 
 const surfaceLighting = `
-void shadeSurface(vec3 surface,vec3 pos,vec3 axis,float field,float q,float drift,float start,float age,float airborne){
+void shadeSurface(vec3 surface,vec3 pos,vec3 axis,float field,float q,float drift,float start,float packedUntil,float age,float airborne){
   vec3 V=normalize(eye-pos);
   float facing=dot(axis,V);
   float rim=uMaterial.rim*pow(1.-clamp(abs(facing),0.,1.),3.);
@@ -271,9 +333,9 @@ void shadeSurface(vec3 surface,vec3 pos,vec3 axis,float field,float q,float drif
   tint+=ash*(.16+.67*glint)*front;
   tint=mix(tint,ash*(.17+.76*seed+glint)*(.54+field),airborne*.74);
   tint*=1.-smoothstep(.092,.23,age);
-  float density=.90*(1.-smoothstep(.006,.048,age))*(1.-smoothstep(.004,.06,drift));
+  float density=.90*(1.-smoothstep(.004,.06,drift));
   vec3 base=hue*lum*.24*vein+vec3(.009,.013,.019);
-  particle(surface,pos,base,density,.89+seed*uMaterial.sizeVariation+glint*.83+airborne*.47,1.06+drift*.47);
+  particle(surface,pos,base,density,packedUntil,.89+seed*uMaterial.sizeVariation+glint*.83+airborne*.47,1.06+drift*.47);
 }`
 
 // Inverse of the perspective depth mapping used by project().
@@ -326,7 +388,8 @@ uniform sampler2D source,soft,haze;
 in vec2 uv;
 out vec4 color;
 void main(){
-  vec3 c=texture(source,uv).rgb;
+  vec4 scene=texture(source,uv);
+  vec3 c=scene.rgb;
   vec4 nearGlow=texture(soft,uv),farGlow=texture(haze,uv);
   vec3 sm=nearGlow.rgb,wide=farGlow.rgb;
   // Soften the silhouettes of dense particle clusters. Empty sky
@@ -336,6 +399,8 @@ void main(){
   if(d>59.)coc=max(nearGlow.a*48.,farGlow.a*18.);
   c=mix(c,sm,smoothstep(.7,7.,coc));
   c=mix(c,wide,smoothstep(7.,33.,coc)*.85);
+  // Don't apply the remaining surface's blur to loose grains in front of it.
+  c=mix(c,scene.rgb,scene.a);
   c+=.64*sm*sm+.55*wide*wide+.13*wide;
   c*=1.12-.94*dot(uv-.5,uv-.5);
   c=min(c,vec3(.74))+.30*(1.-exp(-max(vec3(0.),c-.74)*3.33));

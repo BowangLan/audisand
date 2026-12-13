@@ -1,4 +1,5 @@
-import { surfaceGeometry } from "./particles.js"
+import { volumeShaders } from "./swarm.js"
+import { surfaceGeometry, volumeGeometry } from "./particles.js"
 
 // Right-handed coordinates, rostrum at +X. Sample only individual grains.
 const { cos, sin, abs, pow, PI, exp } = Math
@@ -27,6 +28,10 @@ const spine = [
   0.012, 0.005, -0.003, -0.007, -0.004, 0.003, 0.009, 0.01, 0.002, -0.018, -0.048, -0.091, -0.137,
   -0.165, -0.16, -0.122, -0.058,
 ]
+function jawLine(u) {
+  return 0.49 - 0.69 * Math.min(1, u / 0.285) ** 1.4
+}
+
 function torso(t, v) {
   const a = v * twoPi,
     h = cos(a),
@@ -35,7 +40,7 @@ function torso(t, v) {
   const u = t < 0.07 ? (t * t * (2 - t / 0.07)) / 0.07 : t
   const r = t < 0.07 ? t : u
   const x = 1.17 - 2.37 * u
-  const jaw = 0.49 - 0.69 * Math.min(1, u / 0.285) ** 1.4
+  const jaw = jawLine(u)
   const mouth = (h - jaw) * curve(heights, r)
   const face = 1 / (1 + exp((u - 0.276) * 170))
   const eye = Math.hypot((u - 0.267) * 2.37, (h + 0.07) * 0.29)
@@ -116,40 +121,48 @@ function dorsal(u, v) {
   ]
 }
 
-export function whaleGeometry(random) {
+function whalePatches() {
   const patches = [
     { sample: torso, count: 250000, mapU: (u, rng) => (rng() < 0.45 ? u * 0.62 : u) },
   ]
   for (const s of [-1, 1]) {
-    patches.push({ sample: flipper(s), count: 21000, flip: s > 0, weight: 1 })
-    patches.push({ sample: fluke(s), count: 15300, flip: s > 0 })
+    patches.push({ sample: flipper(s), count: 21000, flip: s > 0, weight: 1, part: 1 })
+    patches.push({ sample: fluke(s), count: 15300, flip: s > 0, part: 2 })
   }
   // Sample in proportion to the dorsal fin's width.
-  patches.push({ sample: dorsal, count: 8500, mapU: (u) => 1 - (1 - u) ** (1 / 2.3) })
-  return surfaceGeometry(patches, random)
+  patches.push({ sample: dorsal, count: 8500, part: 3, mapU: (u) => 1 - (1 - u) ** (1 / 2.3) })
+  return patches
 }
 
-export const swim = `
-vec3 orient(vec3 p,float pose){
-  p.xy=rot(.245+.045*sin(pose*.32))*p.xy;
-  p.xz=rot(.18+.085*sin(pose*.24))*p.xz;
-  return p;
+// The coarse contact solver still needs surface normals for its outer layer.
+export function whaleGeometry(random) {
+  return surfaceGeometry(whalePatches(), random)
 }
-void deform(inout vec3 p,inout vec3 n,float pose,inout float phase,inout float wake){
-  phase=pose*1.03+2.55*p.x;
-  float tail=smoothstep(.0,1.35,-p.x);
-  float flap=.33*sin(pose*.76)*weight;
-  vec2 shoulder=vec2(-.068,sign(p.z)*.215);
-  p.yz=rot(flap*sign(p.z))*(p.yz-shoulder)+shoulder;
-  n.yz=rot(flap*sign(p.z))*n.yz;
-  p.y+=tail*.19*sin(phase)+.032*sin(pose*.61);
-  n.xy=rot(tail*(.41*cos(phase)-.18*sin(phase)))*n.xy;
-  p.z+=tail*.103*sin(phase*.65);
-  wake=.22*tail;
-  p=orient(p,pose);
-  n=orient(n,pose);
+
+// Spend a small portion of the head's samples on the eyes and lower lip.
+// They obey the same springs, brush and erosion as the surrounding grains.
+function faceSamples(u, v, random) {
+  const pick = random()
+  if (pick < 0.00062) {
+    const angle = twoPi * v
+    const radius = 0.014 + 0.005 * (random() - 0.5)
+    const side = Math.acos(-0.07 + (radius * sin(angle)) / 0.29) / twoPi
+    return [0.267 + (radius * cos(angle)) / 2.37, random() < 0.5 ? side : 1 - side]
+  }
+  if (pick < 0.004) {
+    const t = 0.045 + 0.225 * random()
+    const side = Math.acos(jawLine(t) - (0.009 + 0.004 * random()) / curve(heights, t)) / twoPi
+    return [t, v < 0.5 ? side : 1 - side]
+  }
+  // Taper sampling density toward the very narrow tip of the snout.
+  return [u < 0.08 ? 0.08 * (u / 0.08) ** 0.62 : u, v]
 }
-`
+
+export function whaleVolume(random) {
+  const patches = whalePatches()
+  patches[0].mapSection = faceSamples
+  return volumeGeometry(patches, random)
+}
 
 // Sample a cross-section from its spine to the same skin used for rendering.
 export function torsoInterior(random) {
@@ -158,3 +171,83 @@ export function torsoInterior(random) {
   const r = Math.sqrt(random())
   return [x, center + (y - center) * r, z * r]
 }
+
+const whaleMotion = `
+vec3 pose(vec3 p,float t){
+  float phase=t*1.03+2.55*point.x;
+  float tail=smoothstep(.0,1.35,-point.x);
+  if(part==1.){
+    float side=sign(point.z);
+    vec2 shoulder=vec2(-.068,side*.215);
+    p.yz=rot(side*.33*sin(t*.76))*(p.yz-shoulder)+shoulder;
+  }
+  p.y+=tail*.19*sin(phase)+.032*sin(t*.61);
+  p.z+=tail*.103*sin(phase*.65);
+  p.xy=rot(.245+.045*sin(t*.32))*p.xy;
+  p.xz=rot(.18+.085*sin(t*.24))*p.xz;
+  return p;
+}
+
+vec3 orient(vec3 n,float t){
+  if(part==1.)n.yz=rot(sign(point.z)*.33*sin(t*.76))*n.yz;
+  n.xy=rot(smoothstep(0.,1.35,-point.x)*.42*cos(t*1.03+2.55*point.x))*n.xy;
+  n.xy=rot(.245+.045*sin(t*.32))*n.xy;
+  n.xz=rot(.18+.085*sin(t*.24))*n.xz;
+  return n;
+}
+
+vec3 destination(float r,float q){
+  float fraction=section.x;
+  float phase=6.283185*seed+time*(.53+.58*r);
+  float rim=smoothstep(.52,.84,fraction);
+  float feature=part==0.?smoothstep(.34,.82,pattern.x):0.;
+  float marking=max(smoothstep(.12,1.,pattern.x+1.-pattern.y)*rim,feature);
+  float freedom=(1.-.93*marking)*(1.-.82*rim);
+  vec3 center=point-fraction*radial;
+  float radius=fraction+freedom*sin(phase)*(.18*(1.-rim)+.033);
+  radius=mix(radius,.998,max(marking,rim*.79));
+  vec3 arm=radial*radius;
+  if(part==0.){
+    // Inner grains circulate, outer grains slide in shorter arcs.
+    float roll=max(0.,1.-rim-feature)*(.28+.22*q)*time*sign(seed-.5);
+    arm.yz=rot(roll+freedom*.15*sin(phase))*arm.yz;
+  }else{
+    // Curl around the leading edge of a flipper or fluke.
+    vec3 axis=part==1.?vec3(-.79,-.47,sign(point.z)*.5):vec3(-.38,.49,sign(point.z)*.71);
+    arm+=cross(normalize(axis),radial)*(.26*freedom*sin(phase));
+  }
+  vec3 p=center+arm;
+  float wave=point.x*7.+point.z*4.+time*.94;
+  float lane=p.y*53.+p.z*5.+1.35*sin(wave*.67)+time*.34;
+  lane+=1.3*sin(wave*.81+point.y*14.+time*.35)+.6*cos(point.y*21.-wave);
+  // Circulate the interior while the outer grains move in short arcs.
+  vec3 eddy=vec3(.017*cos(lane*.7+wave),.022*sin(lane),.018*cos(lane+wave));
+  eddy*=part==0.?1.:.52;
+  eddy+=vec3(.013*sin(phase),.008*sin(phase*1.7),.013*cos(phase));
+  p+=freedom*eddy;
+  float gust=noise(vec2(point.x*3.5+time*.48,point.y*8.+point.z*4.+time*.22));
+  float loose=smoothstep(.58,.96,gust+.19*r+.11*smoothstep(.3,1.4,-point.x));
+  float lift=(1.-marking)*shedding*(.24+.76*rim)*pow(q,10.)*loose;
+  vec3 away=radial/max(.025,length(radial));
+  p+=lift*(away*.155+vec3(-.4*wind,.095*sin(wave)+.047,.09*cos(wave)));
+  return pose(p,time);
+}
+`
+
+// Palette follows the shape of the packed sand. Individual facets can still
+// catch the light in the darker bands and along the receding edge.
+const whalePigment = `
+vec3 pigment(vec3 n, float key, float edge){
+  float vein=noise(point.xy*vec2(5.4,26.)+point.z*7.+sin(point.x*8.)*.8);
+  float cool=smoothstep(.04,.66,-section.z+.17*(vein-.5));
+  vec3 warm=mix(uMaterial.baseColor,uMaterial.lightColor,.24+.72*key);
+  vec3 hue=mix(warm,uMaterial.undersideColor,cool);
+  float glow=.25*pattern.x+.34*edge+.20*key;
+  hue=mix(hue,uMaterial.highlightColor,clamp(glow,0.,1.));
+  float fill=cool*(.06+.30*max(0.,-n.y));
+  float light=uMaterial.ambient+uMaterial.diffuse*key+fill+.2*edge+.255*pattern.x;
+  return hue*light*pattern.y*(.78+.36*vein);
+}
+`
+
+export const swimmingWhale = volumeShaders(whaleMotion, whalePigment)

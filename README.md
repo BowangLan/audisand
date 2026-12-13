@@ -1,6 +1,6 @@
 # Audisand
 
-Orbit a whale sculpted from moving grains of sand. Shift focus to the planet above it, then send a gust of wind through both.
+Explore 10 interactive sculptures made of moving grains of sand. Orbit a whale, travel through a golden lattice or watch a fleet of crimson ships dissolve in the wind.
 
 ![A gold and turquoise whale dissolves into a cloud of sand and reforms beneath a crescent planet](assets/audisand.gif)
 
@@ -10,10 +10,22 @@ Open [index.html](index.html) on GitHub and choose **Download raw file**. Open t
 
 Press **W** to start the wind, then **Space** to pause halfway through. Drag to orbit the suspended grains.
 
+## Scene gallery
+
+Select the name at the top of the scene to open the gallery. Use the chevrons or **[** and **]** to step through it. Keys **1** through **9** jump to the first nine scenes.
+
+- **Whale**, **Jellyfish** and **Sun Arch** explore packed sand, flowing tentacles and wind erosion.
+- **Singularity** spirals around a dark center. **Solar Fleet** and **Jumpship** use different hulls and drives. Try orbiting behind the ships.
+- **Radiant** and **Lattice** explore rotating gold cages and interconnected trusses. Zoom in and change focus to inspect individual layers.
+- **Standard** ripples in the wind. **Spire** rises from the dunes beneath a golden dial.
+
+Changing scenes resets the camera, focus and dispersal and leaves playback, wind, aperture and motion speed unchanged. Granular physics is available in Whale.
+
 ## Controls
 
 | Action | Mouse or keyboard | Touch |
 | --- | --- | --- |
+| Change scene | Scene name, chevrons or [ and ] | Tap the scene name or chevrons |
 | Focus on a point | Click | Tap |
 | Resume auto focus | A | Adjust → Auto focus |
 | Orbit | Drag or arrow keys | Drag |
@@ -29,9 +41,15 @@ Press **W** to start the wind, then **Space** to pause halfway through. Drag to 
 
 Open **Adjust** to change dispersal, wind direction and strength, and motion speed. The speaker turns on an optional, synthesized ambient soundscape. Reduced motion starts the scene paused. The camera stays interactive.
 
+## Swimming grains
+
+Zoom in near the shoulder and hold still on the whale, then drag slowly toward its tail. Grains swirl aside and expose the layers behind them. Release while playing to see the displaced grains follow the whale back into formation. Even at zero dispersal, grains circulate through the body and lift away in small gusts.
+
+The swimming whale uses damped springs to guide each grain toward a moving target. For grain-to-grain collisions, switch to **Granular physics**.
+
 ## Granular physics
 
-Press **G** or turn on **Adjust → Granular physics**. The whale starts as a suspended packing of spheres. Hold and drag while playing to loosen a patch, or press **W** to release the whole sculpture from tail to head. Once the grains land, drag through the pile to kick them up again. **Space** pauses the simulation while you orbit. **W** repacks the whale instantly. **G** returns to the swimming scene.
+In **Whale**, press **G** or turn on **Adjust → Granular physics**. The whale starts as a suspended packing of spheres. Hold and drag while playing to loosen a patch, or press **W** to release the whole sculpture from tail to head. Once the grains land, drag through the pile to kick them up again. **Space** pauses the simulation while you orbit. **W** repacks the whale instantly. **G** returns to the swimming scene.
 
 Try a drop with **Wind** at zero. Repack, set **Friction** to zero and drop again. The grains spread farther and the pile flattens. **Gravity** changes the downward acceleration. **Wind** drives air along the horizontal axis and changes grain velocity through drag.
 
@@ -39,7 +57,7 @@ This experimental mode uses a coarser whale so the CPU can resolve individual co
 
 ## Wind erosion
 
-Choose **Dissolve** to strip grains from the whale, planet, moons, and orbital rings over ten seconds at normal speed. Choose **Reform** at any point to reverse the sweep. The surrounding dust and waves keep moving.
+Choose **Dissolve** to strip grains from the active sculpture over ten seconds at normal speed. In Whale, the wind also reaches the planet, moons and orbital rings. Choose **Reform** at any point to reverse the sweep. The surrounding dust and waves keep moving.
 
 Use **Adjust → Dispersal** to scrub through the breakup. Try 45% and orbit around the exposed edge. Negative **Wind** reverses the direction of erosion. **Motion speed** changes both swimming and erosion. With reduced motion enabled and playback paused, the button jumps to the end of the effect.
 
@@ -55,7 +73,7 @@ A click or tap selects a position in the 3D scene. The camera keeps that positio
 
 Edit the files in [src](src) and run `bun build.js` from the project root to regenerate the standalone page. No package installation is required.
 
-Run `bun test` to check geometry, materials, transforms, collisions, settling, brush release and repacking.
+Run `bun test` to check gallery geometry, surface and volume sampling, materials, transforms, motion buffers, collisions, settling, brush release and repacking.
 
 ### Granular solver
 
@@ -81,9 +99,11 @@ physics.advance(1 / 60)
 
 ## Particle objects
 
-[scene.js](src/scene.js) assembles the five objects in draw order. [whale.js](src/whale.js) defines the whale's surface and swimming motion. [environment.js](src/environment.js) generates the planet, sand, streams and dust from a shared seed buffer. The renderer has no built-in list of subjects.
+[gallery.js](src/gallery.js) registers each scene with `scenes[i].name`, `scenes[i].createObjects` and `scenes[i].skyStyle`. [main.js](src/main.js) builds the selected scene on demand and copies its sky preset to `state.skyStyle`. The optional `scenes[i].granularScene` factory enables contact physics.
 
-To try a different scene, add `import { rings } from "../examples/rings.js"` in [main.js](src/main.js), set `const setup = { createObjects: rings }` and run `bun build.js`. The [rings example](examples/rings.js) uses one geometry buffer and two independent materials.
+[scene.js](src/scene.js) assembles the whale scene. [whale.js](src/whale.js) defines its cross-sections, swimming motion and pigments. [swarm.js](src/swarm.js) projects the grains, shades their facets and limits glints to exposed layers. [sculpture.js](src/sculpture.js) uses the same GPU motion and lighting for sampled patches, lines and rings.
+
+To try a different scene, add `import { rings } from "../examples/rings.js"` in [gallery.js](src/gallery.js), append `{ name: "Rings", createObjects: rings, skyStyle: 0 }` to `scenes` and run `bun build.js`. The [rings example](examples/rings.js) uses one geometry buffer and two independent materials.
 
 For a standalone scene, give [renderer.js](src/renderer.js) a canvas and an array of objects. This example assumes the module is in the project root.
 
@@ -114,14 +134,22 @@ scene.render()
 - `patch.sample(u, v)` returns `[x, y, z, highlight = 0, brightness = 1]` for parameters in `[0, 1]`. [particles.js](src/particles.js) derives normals from tangents. Set `patch.flip` to reverse them, `patch.mapU` to redistribute samples or `patch.weight` to supply an animation weight.
 - `object.geometry.data` stores ten floats per surface grain in shader input order, `point.xyz`, `pattern.xy`, `normal.xyz`, `seed` and `weight`. The procedural alternative `seedGeometry(count)` stores only `seed.xyzw` and requires a compatible `object.vertex` shader. `object.count` selects a prefix of the buffer.
 - `object.position`, `object.rotation` (XYZ radians), `object.scale` (positive, uniform), `object.visible` and `object.material` are read on each draw. Reuse a geometry or material by passing the same instance. Use `particleMaterial({ ...pearl.material, sparkle: 0 })` for an independent copy.
-- `object.packed` enables the depth-writing core pass. `object.erodes` follows `state.scatter`. `object.shedding` controls spontaneous surface drift. For custom motion, pass `surfaceVertex(motion)` from [shaders.js](src/shaders.js) as `object.vertex`. The whale's `swim` function shows the local-space deformation hook.
+- `object.packed` enables the depth-writing core pass. `object.erodes` follows `state.scatter`. `object.shedding` controls spontaneous drift. For custom surface motion, pass `surfaceVertex(motion)` from [shaders.js](src/shaders.js) as `object.vertex`.
 - Call `scene.render(state)` after edits or once per animation frame. `state.time` is in seconds and `state.scatter` runs from 0 to 1. Use `scene.setObjects(next)` when changing membership, draw order, geometry or vertex shaders. Static geometry uploads once per instance. For a dynamic buffer, initialize `object.geometry.version` to zero and increment it after editing `object.geometry.data` in place. Replace the geometry instance when its size or layout changes. Call `scene.dispose()` when finished.
+
+### Volume sampling and motion
+
+`volumeGeometry(patches, random)` samples closed cross-sections. For a fixed `u`, `patch.sample(u, v)` and `patch.sample(u, (v + 0.5) % 1)` should lie on opposite sides. Optional `patch.mapSection(u, v, random)` returns a new parameter pair to concentrate grains around features like the jaw.
+
+- The swimming whale has `whale.geometry.count = 331100`. Each entry in `whale.geometry.data` starts at `14 * i` and stores the rest point `point.xyz`, highlight and brightness `pattern.xy`, section radius vector `radial.xyz`, `seed`, `part`, radius fraction `section.x` and outward normal `section.yzw`. The shader derives the section center as `point - section.x * radial`. The whale uses `patch.part` values 0 for torso, 1 for flippers, 2 for flukes and 3 for the dorsal fin.
+- Set `object.dynamics` to a WebGL 2 vertex shader to keep motion on the GPU. [dynamics.js](src/dynamics.js) reserves attribute locations 6 and 7 for local `position.xyz` and `velocity.xyz`. The update shader writes `nextPosition` and `nextVelocity` to the other buffer. Each object has independent buffers even when it shares geometry. Call `scene.setObjects(next)` after replacing `object.dynamics`.
+- For visible objects the update runs once per change to `state.time`. A first draw, rewind or jump over 0.2 seconds sends `dt = 0` to initialize from the current pose. The draw shader applies `state.scatter` separately, so scrubbing while paused leaves the motion buffers intact.
 
 ### Particle materials
 
 [material.js](src/material.js) defines the defaults and generates the GLSL uniform layout. Each `object.material` field maps to the corresponding `uMaterial` field. RGB triples are nonnegative shader values before exposure, bloom and tone mapping. The GPU derives each grain's final `tint` from these values, its attributes and the current frame.
 
-| Material fields on a sampled surface | Effect |
+| Material fields on sampled grains | Effect |
 | --- | --- |
 | `material.color`, `material.size`, `material.opacity`, `material.emission`, `material.falloff` | Overall RGB multiplier, disc size, opacity from 0 to 1, additive glow intensity and radial glow falloff |
 | `material.baseColor`, `material.undersideColor`, `material.lightColor`, `material.highlightColor` | Surface palette, blended by orientation, light and surface markings |
@@ -133,6 +161,6 @@ scene.render()
 
 The original scene uses the overall controls in the first row. The granular shader uses `material.size` for the visual radius and `sand.physics.radius` determines the collision radius. Procedural shaders use their own lighting formulas and a subset of the other fields. See [scene.js](src/scene.js) for each layer's palette.
 
-The visual reference was [Imaginary Forces’ Foundation season 2 title sequence](https://imaginaryforces.com/project/foundation-season-2). All geometry, particles, and sound are generated locally.
+Visual references include [Imaginary Forces’ Foundation season 2 title sequence](https://imaginaryforces.com/project/foundation-season-2) and [the opening titles on YouTube](https://www.youtube.com/watch?v=83zju57w1BU). All geometry, particles, and sound are generated locally.
 
 Created in [T3 Code](https://t3.codes).

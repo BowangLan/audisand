@@ -20,6 +20,15 @@ body.quiet canvas:not(:active){cursor:none}
 .wordmark svg{width:37px;height:37px;color:var(--gold);stroke-width:1.1}
 svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
 nav{gap:6px;pointer-events:auto;margin-inline:-10px}
+#scenes{position:absolute;left:50%;transform:translateX(-50%);margin:0;gap:0}
+#scenes button{width:44px;color:var(--gold)}
+#scenes svg{width:17px;height:17px}
+#scenes label{position:relative;height:44px;gap:9px;min-width:119px;justify-content:center;color:var(--gold);font-size:11px;letter-spacing:.17em;text-transform:uppercase;text-shadow:0 1px 4px #040819}
+#scenes label svg{width:12px;height:12px}
+#sceneChoice{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;font:14px system-ui}
+#scenes label:has(:focus-visible){outline:1px solid var(--gold)}
+@media(max-width:650px){#scenes{top:calc(max(20px,env(safe-area-inset-top)) + 44px)}}
+@media(min-width:470px) and (max-width:650px) and (max-height:490px){header .wordmark{font-size:0;gap:0}#scenes{top:max(20px,env(safe-area-inset-top))}}
 button{border:0;background:transparent;color:inherit;font:inherit;padding:0 11px;height:44px;justify-content:center;gap:12px;cursor:pointer;pointer-events:auto;text-shadow:0 1px 5px #090c13;transition:color .18s,opacity .18s}
 button:focus-visible,input:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
 button:active{opacity:.65}
@@ -65,6 +74,15 @@ input::-moz-range-thumb{background:var(--gold);border:0;height:11px;width:11px;b
       <path d="M20 1v38M13 20h14"/><circle cx="20" cy="20" r="2.5" fill="currentColor"/>
     </svg>AUDISAND
   </div>
+  <nav id="scenes" aria-label="Scenes">
+    <button id="previousScene" aria-label="Previous scene" title="Previous scene ([)"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+    <label>
+      <span id="sceneName" aria-live="polite"></span>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      <select id="sceneChoice" aria-label="Choose a scene"></select>
+    </label>
+    <button id="nextScene" aria-label="Next scene" title="Next scene (])"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+  </nav>
   <nav aria-label="Viewing options">
     <button id="audio" aria-label="Ambient sound" aria-pressed="false" title="Ambient sound">
       <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>
@@ -237,6 +255,7 @@ mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
   var sky = `#version 300 es
 ${common}
 in vec2 uv;
+uniform int skyStyle;
 out vec4 color;
 float mist(vec2 p){
   float sum=0., amp=.5;
@@ -253,6 +272,55 @@ void main(){
   vec2 st=vec2(ray.x+.55*ray.z,ray.y+.33*ray.z);
   float n=mist(st*vec2(3.,6.)+vec2(time*.006,2.3));
   float air=mist(st*6.+n*1.8);
+  if(skyStyle==1){
+    vec3 source=normalize(vec3(-.42,.54,-1.));
+    float light=exp(-3.6*distance(ray,source));
+    float shaft=(ray.x+.42)/max(.13,.62-ray.y);
+    float shafts=mist(vec2(shaft*4.2+time*.053,ray.z+air*.13));
+    vec3 water=vec3(.006,.009,.036)+vec3(.014,.11,.17)*n;
+    water+=vec3(.07,.79,.88)*light*(.24+1.6*shafts*shafts);
+    water+=vec3(.38,.027,.08)*air*exp(-4.*distance(ray,normalize(vec3(.57,.16,-1.))));
+    color=vec4(water*smoothstep(-.65,.13,ray.y),0.);
+    return;
+  }
+  if(skyStyle==2){
+    float h=ray.y+.088;
+    vec3 dusk=mix(vec3(.02,.04,.105),vec3(.73,.319,.21),exp(-5.2*abs(h)));
+    vec3 toSun=normalize(vec3(0.,.13,0.)-eye);
+    float halo=exp(-11.*length(ray-toSun))*(1.-smoothstep(.36,.74,scatter));
+    dusk*=.35+.78*air;
+    dusk+=vec3(.94,.55,.22)*halo;
+    // Successive ridges extend the grain field to the horizon.
+    vec2 terrain=ray.xz*5.;
+    for(int i=0;i<3;i++){
+      float k=float(i);
+      float ridge=mist(terrain+k*7.)*(.068+.02*k)-.025-.029*k;
+      vec3 far=mix(vec3(.28,.122,.118),vec3(.024,.038,.077),k*.46);
+      dusk=mix(dusk,far,1.-smoothstep(ridge-.004,ridge+.004,h));
+    }
+    color=vec4(mix(vec3(.008,.014,.029),dusk,smoothstep(-.16,.01,h)),0.);
+    return;
+  }
+  if(skyStyle>=3){
+    vec3 colorA=vec3(.98,.38,.074), colorB=vec3(.128,.021,.008);
+    vec3 source=normalize(-eye);
+    float glow=.74*exp(-14.*length(ray-source));
+    if(skyStyle==4){
+      colorB=vec3(.148,.005,.024);
+      glow*=.53;
+    }else if(skyStyle==5){
+      colorA=vec3(1.,.43,.28);
+      colorB=vec3(.148,.012,.046);
+      glow=exp(-4.1*distance(ray,normalize(vec3(.54,.33,-1.))));
+    }else if(skyStyle==6){
+      colorA=vec3(1.,.415,.125);
+      colorB=vec3(.015,.174,.205);
+      glow=exp(-4.6*distance(ray,normalize(vec3(.42,.42,-1.))));
+    }
+    if(skyStyle<=4)glow*=1.-smoothstep(.38,.73,scatter);
+    color=vec4(vec3(.006,.006,.018)+colorB*n*air+colorA*glow*(.44+1.85*air),0.);
+    return;
+  }
   vec3 col=mix(vec3(.009,.014,.037),vec3(.017,.15,.184),pow(n,1.7));
   col+=vec3(.023,.124,.152)*air*exp(-6.*abs(ray.y+.07+n*.18));
   vec3 light=normalize(vec3(.54,.47,-.89));
@@ -263,7 +331,7 @@ void main(){
   col+=vec3(.39,.115,.058)*pow(max(0.,dot(ray,normalize(vec3(-.9,-.1,-.55)))),5.)*n;
   col+=vec3(.08,.16,.19)*pow(max(0.,dot(ray,normalize(vec3(.55,.45,.72)))),4.)*air;
   col*=1.-.86*smoothstep(.06,.7,-ray.y);
-  color=vec4(col,1.);
+  color=vec4(col,0.);
 }`;
   var project = `
 ${materialGLSL}
@@ -275,10 +343,12 @@ vec3 worldPoint(vec3 point){
 }
 out vec3 tint;
 out float blur;
+out float looseLight;
 vec3 camera(vec3 pos){
   return (pos-eye)*view;
 }
 void project(vec3 p){
+  looseLight=0.;
   float d=-p.z;
   gl_Position=vec4(p.xy*lens*2.*vec2(res.y/res.x,1.),d*1.001-.06,d);
 }
@@ -305,6 +375,7 @@ precision highp float;
 ${materialGLSL}
 in vec3 tint;
 in float blur;
+in float looseLight;
 uniform bool picking,core;
 out vec4 color;
 void main(){
@@ -322,7 +393,7 @@ void main(){
   }
   gl_FragDepth=gl_FragCoord.z;
   float a=mix(exp(-uMaterial.falloff*d),(.43+.32*smoothstep(.43,.8,d))*(1.-smoothstep(.78,1.,d)),blur);
-  color=vec4(tint*a,1.);
+  color=vec4(tint*a,looseLight*a);
 }`;
   var windField = `
 // Both sculptures erode in their own material coordinates. Coarse noise
@@ -363,9 +434,15 @@ float erode(inout vec3 pos, vec3 material, vec3 n, float start, vec3 rnd){
 
 // Depth only belongs to the packed parts of a sculpture. The core disc
 // sits slightly behind its glint, so neighboring grains can catch light.
-void particle(vec3 surface,vec3 pos,vec3 shade,float density,float size,float strength){
+void particle(vec3 surface,vec3 pos,vec3 shade,float density,float packedUntil,float size,float strength){
+  // Retract the packed footprint as the grain loosens. Once it lifts off,
+  // its old position must contribute neither depth nor lens blur.
+  float coverage=1.-smoothstep(max(0.,packedUntil-.024),packedUntil,scatter);
+  density*=coverage;
   if(!core && !(picking && density>.5)){
     grain(camera(pos),size,strength);
+    // The lens has already spread these glints according to their own depth.
+    looseLight=(1.-coverage)*min(2.,dot(tint,vec3(1.5)));
     return;
   }
   if(density<=.001){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;}
@@ -375,7 +452,7 @@ void particle(vec3 surface,vec3 pos,vec3 shade,float density,float size,float st
   // At macro scale, gaps between glints would otherwise expose the far side.
   float closeUp=1.-smoothstep(.65,2.4,-p.z);
   float footprint=mix(size*12.,22.,closeUp)*uMaterial.size;
-  gl_PointSize=clamp(footprint*res.y/(-900.*p.z),1.45,44.);
+  gl_PointSize=clamp(footprint*res.y/(-900.*p.z),1.45,44.)*sqrt(coverage);
   if(core)gl_Position.z+=.06*(1.-p.z/(p.z-shadowBias));
   tint=picking?vec3(1.):shade*uMaterial.color;
   blur=picking?0.:density*uMaterial.opacity*mix(1.,.82,closeUp);
@@ -400,7 +477,10 @@ void main(){
   float r=hash(vec2(seed,31.));
   float worn=fracture(point);
   float edge=point.x*clamp(wind*4.,-1.,1.);
-  float start=clamp(.395+.242*edge+.38*worn+.065*(seed-.5)-.075*pow(r,7.),.008,.77);
+  float front=.395+.242*edge+.38*worn-.075*pow(r,7.);
+  float start=clamp(front+.065*(seed-.5),.008,.77);
+  // A late grain may linger, but cannot hold up a patch of surface alone.
+  float packedUntil=min(start,max(.008,front));
   // The released grains retain the pose they had at release.
   float pose=time-10.*max(0.,scatter-start);
   vec3 p=point, n=normal;
@@ -428,11 +508,11 @@ void main(){
   pos.yz+=drift*.16*vec2(cos(phase+q*5.+drift*6.),sin(phase+q*5.+drift*6.));
   float age=erode(pos,point,axis,start,vec3(q,r,seed));
   float airborne=smoothstep(.0,.075,age);
-  shadeSurface(surface,pos,axis,field,q,drift,start,age,airborne);
+  shadeSurface(surface,pos,axis,field,q,drift,start,packedUntil,age,airborne);
 }`;
   }
   var surfaceLighting = `
-void shadeSurface(vec3 surface,vec3 pos,vec3 axis,float field,float q,float drift,float start,float age,float airborne){
+void shadeSurface(vec3 surface,vec3 pos,vec3 axis,float field,float q,float drift,float start,float packedUntil,float age,float airborne){
   vec3 V=normalize(eye-pos);
   float facing=dot(axis,V);
   float rim=uMaterial.rim*pow(1.-clamp(abs(facing),0.,1.),3.);
@@ -457,9 +537,9 @@ void shadeSurface(vec3 surface,vec3 pos,vec3 axis,float field,float q,float drif
   tint+=ash*(.16+.67*glint)*front;
   tint=mix(tint,ash*(.17+.76*seed+glint)*(.54+field),airborne*.74);
   tint*=1.-smoothstep(.092,.23,age);
-  float density=.90*(1.-smoothstep(.006,.048,age))*(1.-smoothstep(.004,.06,drift));
+  float density=.90*(1.-smoothstep(.004,.06,drift));
   vec3 base=hue*lum*.24*vein+vec3(.009,.013,.019);
-  particle(surface,pos,base,density,.89+seed*uMaterial.sizeVariation+glint*.83+airborne*.47,1.06+drift*.47);
+  particle(surface,pos,base,density,packedUntil,.89+seed*uMaterial.sizeVariation+glint*.83+airborne*.47,1.06+drift*.47);
 }`;
   var depth = `
 uniform highp sampler2D depths;
@@ -506,7 +586,8 @@ uniform sampler2D source,soft,haze;
 in vec2 uv;
 out vec4 color;
 void main(){
-  vec3 c=texture(source,uv).rgb;
+  vec4 scene=texture(source,uv);
+  vec3 c=scene.rgb;
   vec4 nearGlow=texture(soft,uv),farGlow=texture(haze,uv);
   vec3 sm=nearGlow.rgb,wide=farGlow.rgb;
   // Soften the silhouettes of dense particle clusters. Empty sky
@@ -516,12 +597,69 @@ void main(){
   if(d>59.)coc=max(nearGlow.a*48.,farGlow.a*18.);
   c=mix(c,sm,smoothstep(.7,7.,coc));
   c=mix(c,wide,smoothstep(7.,33.,coc)*.85);
+  // Don't apply the remaining surface's blur to loose grains in front of it.
+  c=mix(c,scene.rgb,scene.a);
   c+=.64*sm*sm+.55*wide*wide+.13*wide;
   c*=1.12-.94*dot(uv-.5,uv-.5);
   c=min(c,vec3(.74))+.30*(1.-exp(-max(vec3(0.),c-.74)*3.33));
   c+=.027*(hash(gl_FragCoord.xy+floor(time*12.))-.5);
   color=vec4(c,1.);
 }`;
+
+  // src/dynamics.js
+  function grainMotion(gl, program, bindGeometry, object) {
+    const update = program(object.dynamics, `#version 300 es
+    precision highp float;
+    out vec4 color;
+    void main(){color=vec4(0.);}`, ["nextPosition", "nextVelocity"]);
+    const states = [0, 1].map(() => {
+      const vao = gl.createVertexArray();
+      gl.bindVertexArray(vao);
+      bindGeometry();
+      const vbo = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+      gl.bufferData(gl.ARRAY_BUFFER, object.geometry.count * 24, gl.DYNAMIC_COPY);
+      for (const slot of [6, 7]) {
+        gl.enableVertexAttribArray(slot);
+        gl.vertexAttribPointer(slot, 3, gl.FLOAT, false, 24, (slot - 6) * 12);
+      }
+      return { vao, vbo };
+    });
+    gl.bindBuffer(gl.ARRAY_BUFFER, null);
+    let current = 0, lastTime;
+    function advance(time, use) {
+      if (time === lastTime)
+        return;
+      const elapsed = time - lastTime;
+      use(update);
+      gl.uniform1f(update.dt, elapsed > 0 && elapsed <= 0.2 ? elapsed : 0);
+      const target = 1 - current;
+      gl.bindVertexArray(states[current].vao);
+      gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, states[target].vbo);
+      gl.enable(gl.RASTERIZER_DISCARD);
+      gl.beginTransformFeedback(gl.POINTS);
+      gl.drawArrays(gl.POINTS, 0, object.geometry.count);
+      gl.endTransformFeedback();
+      gl.disable(gl.RASTERIZER_DISCARD);
+      gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, null);
+      current = target;
+      lastTime = time;
+    }
+    function dispose() {
+      gl.deleteProgram(update.id);
+      for (const { vao, vbo } of states) {
+        gl.deleteVertexArray(vao);
+        gl.deleteBuffer(vbo);
+      }
+    }
+    return {
+      advance,
+      dispose,
+      get vao() {
+        return states[current].vao;
+      }
+    };
+  }
 
   // src/particles.js
   function seededRandom(seed = 225) {
@@ -538,13 +676,60 @@ void main(){
     checkCount(count);
     return { data: Float32Array.from({ length: count * 4 }, random), sizes: [4], count };
   }
-  function surfaceGeometry(patches, random = seededRandom()) {
+  function patchCount(patches) {
     let count = 0;
     for (const patch of patches) {
       checkCount(patch.count);
       count += patch.count;
     }
     checkCount(count);
+    return count;
+  }
+  function patchNormal(sample, u, v, p, flip) {
+    const du = u > 0.9999 ? -0.0001 : 0.0001;
+    const dv = v > 0.9999 ? -0.0001 : 0.0001;
+    const b = sample(u + du, v);
+    const c = sample(u, v + dv);
+    const dx = b[0] - p[0], dy = b[1] - p[1], dz = b[2] - p[2];
+    const ex = c[0] - p[0], ey = c[1] - p[1], ez = c[2] - p[2];
+    const nx = dy * ez - dz * ey;
+    const ny = dz * ex - dx * ez;
+    const nz = dx * ey - dy * ex;
+    const length = (flip ? -1 : 1) * Math.sign(du * dv) / Math.max(0.00000000000001, Math.hypot(nx, ny, nz));
+    return [nx * length, ny * length, nz * length];
+  }
+  function volumeGeometry(patches, random = seededRandom()) {
+    const count = patchCount(patches);
+    const data = new Float32Array(count * 14);
+    const depth2 = seededRandom(836);
+    let offset = 0;
+    for (const { sample, count: count2, flip, part = 0, mapU, mapSection } of patches) {
+      for (let i = 0;i < count2; i++) {
+        let u = mapU ? mapU(random(), random) : random();
+        let v = random();
+        if (mapSection)
+          [u, v] = mapSection(u, v, depth2);
+        const a = sample(u, v);
+        const b = sample(u, (v + 0.5) % 1);
+        const fraction = depth2() < 0.72 ? Math.sqrt(depth2()) : 0.82 + 0.18 * depth2();
+        for (let k = 0;k < 3; k++) {
+          const radial = (a[k] - b[k]) * 0.5;
+          data[offset + k] = a[k] - radial * (1 - fraction);
+          data[offset + 5 + k] = radial;
+        }
+        data[offset + 3] = a[3] ?? 0;
+        data[offset + 4] = a[4] ?? 1;
+        data[offset + 8] = random();
+        data[offset + 9] = part;
+        data[offset + 10] = fraction;
+        data.set(patchNormal(sample, u, v, a, flip), offset + 11);
+        offset += 14;
+      }
+    }
+    return { data, count, sizes: [3, 2, 3, 1, 1, 4] };
+  }
+  function surfaceGeometry(patches, random = seededRandom()) {
+    const count = patchCount(patches);
     const sizes = [3, 2, 3, 1, 1];
     const data = new Float32Array(count * 10);
     let offset = 0;
@@ -552,29 +737,9 @@ void main(){
       for (let i = 0;i < count2; i++) {
         const u = mapU ? mapU(random(), random) : random();
         const v = random();
-        const du = u > 0.9999 ? -0.0001 : 0.0001;
-        const dv = v > 0.9999 ? -0.0001 : 0.0001;
         const p = sample(u, v);
-        const b = sample(u + du, v);
-        const c = sample(u, v + dv);
-        const dx = b[0] - p[0], dy = b[1] - p[1], dz = b[2] - p[2];
-        const ex = c[0] - p[0], ey = c[1] - p[1], ez = c[2] - p[2];
-        const nx = dy * ez - dz * ey;
-        const ny = dz * ex - dx * ez;
-        const nz = dx * ey - dy * ex;
-        const length = (flip ? -1 : 1) * Math.sign(du * dv) / Math.max(0.00000000000001, Math.hypot(nx, ny, nz));
-        data.set([
-          p[0],
-          p[1],
-          p[2],
-          p[3] ?? 0,
-          p[4] ?? 1,
-          nx * length,
-          ny * length,
-          nz * length,
-          random(),
-          weight
-        ], offset);
+        const [nx, ny, nz] = patchNormal(sample, u, v, p, flip);
+        data.set([p[0], p[1], p[2], p[3] ?? 0, p[4] ?? 1, nx, ny, nz, random(), weight], offset);
         offset += 10;
       }
     }
@@ -586,6 +751,7 @@ void main(){
     material = particleMaterial(),
     vertex = defaultVertex,
     fragment = grainFragment,
+    dynamics = null,
     additive = true,
     count = geometry.count,
     position = [0, 0, 0],
@@ -599,7 +765,9 @@ void main(){
   }) {
     checkCount(count);
     if (vertex === defaultVertex && geometry.sizes.length !== 5)
-      throw new TypeError("Seed geometry requires a procedural vertex shader");
+      throw new TypeError("This geometry requires a custom vertex shader");
+    if (dynamics && geometry.sizes.length > 6)
+      throw new TypeError("Particle dynamics reserves attributes 6 and 7 for position and velocity");
     if (count > geometry.count)
       throw new RangeError("Particle count exceeds geometry capacity");
     if (!(scale > 0 && Number.isFinite(scale)))
@@ -609,6 +777,7 @@ void main(){
       material,
       vertex,
       fragment,
+      dynamics,
       additive,
       count,
       position,
@@ -647,7 +816,7 @@ void main(){
     const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false });
     if (!gl)
       throw Error("WebGL 2 is unavailable. Enable hardware acceleration and reload.");
-    function program(vertex, fragment) {
+    function program(vertex, fragment, outputs) {
       const id = gl.createProgram();
       for (const [type, src] of [
         [gl.VERTEX_SHADER, vertex],
@@ -665,6 +834,8 @@ void main(){
         gl.attachShader(id, shader);
         gl.deleteShader(shader);
       }
+      if (outputs)
+        gl.transformFeedbackVaryings(id, outputs, gl.INTERLEAVED_ATTRIBS);
       gl.linkProgram(id);
       if (!gl.getProgramParameter(id, gl.LINK_STATUS)) {
         const message = gl.getProgramInfoLog(id);
@@ -686,6 +857,11 @@ void main(){
       const vbo = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       gl.bufferData(gl.ARRAY_BUFFER, data, version == null ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW);
+      bindGeometry(vbo, sizes);
+      return { vao, vbo, version };
+    }
+    function bindGeometry(vbo, sizes) {
+      gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       const stride = sizes.reduce((a, b) => a + b);
       let offset = 0;
       sizes.forEach((n, i) => {
@@ -693,13 +869,13 @@ void main(){
         gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, offset * 4);
         offset += n;
       });
-      return { vao, vbo, version };
     }
     const programs = new Map;
     const buffers = new Map;
+    const motions = new Map;
     let draws = [];
     function prepare(object) {
-      const { vertex, fragment, geometry } = object;
+      const { vertex, fragment, geometry, dynamics } = object;
       const key = vertex + "\x00" + fragment;
       if (!programs.has(key)) {
         const p = program(vertex, fragment);
@@ -708,9 +884,21 @@ void main(){
       }
       if (!buffers.has(geometry))
         buffers.set(geometry, buffer(geometry));
-      return { object, shader: programs.get(key), gpu: buffers.get(geometry) };
+      const gpu = buffers.get(geometry);
+      if (dynamics && !motions.has(object)) {
+        const motion = grainMotion(gl, program, () => bindGeometry(gpu.vbo, geometry.sizes), object);
+        motions.set(object, { geometry, dynamics, motion });
+      }
+      return { object, shader: programs.get(key), gpu, motion: motions.get(object)?.motion };
     }
     function setObjects(next) {
+      const members = new Set(next);
+      for (const [object, { geometry, dynamics, motion }] of motions) {
+        if (members.has(object) && geometry === object.geometry && dynamics === object.dynamics)
+          continue;
+        motion.dispose();
+        motions.delete(object);
+      }
       draws = next.map(prepare);
       gl.bindVertexArray(null);
       const geometries = new Set(next.map((object) => object.geometry));
@@ -814,6 +1002,7 @@ void main(){
       zoom,
       scatter = 0,
       wind = 1,
+      skyStyle = 0,
       flow = 0,
       time = 0,
       target: target2,
@@ -837,6 +1026,27 @@ void main(){
         gl.uniform1f(p.lens, lens);
         gl.uniform3fv(p.brush, brush);
       }
+      function useObject(p, object) {
+        use(p);
+        gl.uniform1f(p.shedding, object.shedding);
+        gl.uniform3fv(p.objectPosition, object.position);
+        gl.uniformMatrix3fv(p.objectRotation, false, rotationMatrix(object.rotation));
+        gl.uniform1f(p.objectScale, object.scale);
+      }
+      function visible(object) {
+        return object.visible && object.material.opacity && object.material.size && !(object.erodes && scatter >= 1);
+      }
+      for (const { object, gpu, motion } of draws) {
+        if (!visible(object))
+          continue;
+        const { geometry } = object;
+        if (geometry.version !== gpu.version) {
+          gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vbo);
+          gl.bufferSubData(gl.ARRAY_BUFFER, 0, geometry.data);
+          gpu.version = geometry.version;
+        }
+        motion?.advance(time, (p) => useObject(p, object));
+      }
       bind(scene);
       if (pick) {
         gl.enable(gl.SCISSOR_TEST);
@@ -844,40 +1054,31 @@ void main(){
         gl.colorMask(false, false, false, false);
       } else {
         use(sky2);
+        gl.uniform1i(sky2.skyStyle, skyStyle);
+        gl.uniform1f(sky2.scatter, scatter);
         screen2();
       }
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.DEPTH_TEST);
       function drawParticles(core) {
-        for (const { object, shader, gpu } of draws) {
-          const { material, geometry } = object;
-          if (!object.visible || !material.opacity || !material.size)
-            continue;
-          if (core && !object.packed || object.erodes && scatter >= 1)
+        for (const { object, shader, gpu, motion } of draws) {
+          const { material } = object;
+          if (!visible(object) || core && !object.packed)
             continue;
           if (!core && !pick && !object.additive)
             continue;
-          if (geometry.version !== gpu.version) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vbo);
-            gl.bufferSubData(gl.ARRAY_BUFFER, 0, geometry.data);
-            gpu.version = geometry.version;
-          }
-          use(shader);
+          useObject(shader, object);
           gl.uniform1i(shader.core, core);
           gl.uniform1i(shader.layer, object.layer);
           gl.uniform1f(shader.scatter, object.erodes ? scatter : 0);
-          gl.uniform1f(shader.shedding, object.shedding);
-          gl.uniform3fv(shader.objectPosition, object.position);
-          gl.uniformMatrix3fv(shader.objectRotation, false, rotationMatrix(object.rotation));
-          gl.uniform1f(shader.objectScale, object.scale);
           shader.bindMaterial(material);
-          gl.bindVertexArray(gpu.vao);
+          gl.bindVertexArray(motion?.vao ?? gpu.vao);
           gl.drawArrays(gl.POINTS, 0, object.count);
         }
       }
       if (!pick) {
         gl.enable(gl.BLEND);
-        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ZERO);
         drawParticles(true);
         gl.depthMask(false);
         gl.blendFunc(gl.ONE, gl.ONE);
@@ -926,6 +1127,52 @@ void main(){
       gl.deleteTexture(depth2.tex);
     }
     return { setObjects, resize, render, camera, focusAt, focusDistance, dispose };
+  }
+
+  // src/sound.js
+  function atmosphere() {
+    const ctx = new AudioContext;
+    const bus = ctx.createGain();
+    bus.gain.value = 0;
+    bus.connect(ctx.destination);
+    function modulate(param, rate, amount) {
+      const lfo = ctx.createOscillator(), gain = ctx.createGain();
+      lfo.frequency.value = rate;
+      gain.gain.value = amount;
+      lfo.connect(gain).connect(param);
+      lfo.start();
+    }
+    const chord = [55, 82.405, 110, 110.25, 164.81, 220, 277.18, 329.63, 493.88];
+    chord.forEach((freq, i) => {
+      const tone = ctx.createOscillator(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
+      tone.frequency.value = freq;
+      gain.gain.value = 0.092 / (1 + i * 0.59);
+      pan.pan.value = 0.55 * Math.sin(i * 3.8);
+      modulate(gain.gain, 0.023 + 0.011 * i, gain.gain.value * 0.93);
+      modulate(tone.detune, 0.031 + i * 0.005, 3.1);
+      tone.connect(gain).connect(pan).connect(bus);
+      tone.start();
+    });
+    const waves = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), volume = ctx.createGain();
+    waves.buffer = ctx.createBuffer(1, ctx.sampleRate * 6, ctx.sampleRate);
+    const samples = waves.buffer.getChannelData(0);
+    for (let i = 0;i < samples.length; i++)
+      samples[i] = Math.random() * 2 - 1;
+    waves.loop = true;
+    volume.gain.value = 0.11;
+    filter.frequency.value = 400;
+    modulate(filter.frequency, 0.066, 220);
+    waves.connect(filter).connect(volume).connect(bus);
+    waves.start();
+    let timer;
+    return (enabled) => {
+      clearTimeout(timer);
+      if (enabled)
+        ctx.resume();
+      bus.gain.setTargetAtTime(enabled ? 0.56 : 0, ctx.currentTime, enabled ? 0.8 : 0.16);
+      if (!enabled)
+        timer = setTimeout(() => ctx.suspend(), 1100);
+    };
   }
 
   // src/dem.js
@@ -1263,6 +1510,189 @@ void main(){
   grain(camera(p),1.+seed.z*.9,1.);
 }`;
 
+  // src/swarm.js
+  function inputs(surface) {
+    return `
+layout(location=0) in vec3 point;
+layout(location=1) in vec2 pattern;
+layout(location=2) in vec3 radial;
+layout(location=3) in float seed;
+layout(location=4) in float part;
+${surface ? "#define section vec4(1., radial)" : "layout(location=5) in vec4 section;"}
+layout(location=6) in vec3 position;
+layout(location=7) in vec3 velocity;
+uniform float shedding;
+
+vec3 brushOffset(vec3 p){
+  if(brush.z<=0.)return vec3(0.);
+  vec3 eyeSpace=camera(worldPoint(p));
+  vec2 delta=eyeSpace.xy+brush.xy*eyeSpace.z;
+  float d=length(delta);
+  if(d>.52)return vec3(0.);
+  // Different reaches and release directions break up the rim of a stroke.
+  float reach=.22+.30*hash(vec2(seed,57.));
+  float push=brush.z*(1.-smoothstep(.0,reach,d));
+  float curl=sin(time*1.5+point.y*16.+point.z*9.+seed*3.);
+  vec2 swirl=rot(push*(.8+curl))*delta*(1.+1.22*seed);
+  vec2 kick=vec2(-wind*.11,.085*curl)+.055*vec2(cos(seed*93.),sin(seed*93.));
+  vec3 impulse=vec3(swirl+kick,.27*seed-.061)*push;
+  return (view*impulse)*objectRotation/objectScale;
+}
+`;
+  }
+  function dynamics(motion, attributes) {
+    return `#version 300 es
+${common}
+${project}
+${attributes}
+${motion}
+uniform float dt;
+out vec3 nextPosition;
+out vec3 nextVelocity;
+
+void main(){
+  float r=hash(vec2(seed,31.)), q=hash(vec2(seed,72.));
+  vec3 target=destination(r,q);
+  // Exact critically damped spring solution for a constant target over dt.
+  // Response varies independently of grain brightness and size.
+  float rate=mix(mix(5.5,24.,r),19.,smoothstep(.68,.95,section.x));
+  if(dt==0.){
+    nextPosition=target;
+    nextVelocity=vec3(0.);
+  }else{
+    target+=.85*brushOffset(position);
+    vec3 offset=position-target;
+    vec3 change=velocity+rate*offset;
+    float decay=exp(-rate*dt);
+    nextPosition=target+(offset+dt*change)*decay;
+    nextVelocity=(velocity-rate*dt*change)*decay;
+  }
+  gl_Position=vec4(0.);
+}`;
+  }
+  function volumeVertex(motion, palette, attributes) {
+    return `#version 300 es
+${common}
+${project}
+${windField}
+${attributes}
+${motion}
+${palette}
+out vec2 facet;
+
+void main(){
+  float q=hash(vec2(seed,36.)), r=hash(vec2(seed,92.));
+  float start=1.;
+  if(scatter>0.){
+    float edge=(objectRotation*point).x*clamp(wind*4.,-1.,1.);
+    start=clamp(.395+.242*edge+.38*fracture(point)+.081*(q-.5)-.075*pow(r,7.),.008,.77);
+  }
+  float age=max(0.,scatter-start);
+  float opacity=1.-smoothstep(.092,.23,age);
+  if(age>=.23 || (core && age>.018)){
+    gl_Position=vec4(2.,2.,2.,1.);
+    gl_PointSize=1.;
+    return;
+  }
+
+  vec3 local=position+.48*brushOffset(position);
+  float t=time-age*10.;
+  vec3 rest=pose(point,time);
+  vec3 displacement=local-rest;
+  if(age>0.)local=pose(point,t)+displacement;
+  vec3 pos=worldPoint(local);
+  vec3 axis=orient(section.yzw,t);
+  vec3 n=objectRotation*axis;
+  float separation=dot(displacement,axis)-(1.-section.x)*length(radial);
+  float loose=max(smoothstep(.008,.047,separation),smoothstep(0.,.018,age));
+  erode(pos,point,n,start,vec3(q,r,seed));
+  vec3 viewPoint=camera(pos);
+  float size=(.74+.56*r*uMaterial.sizeVariation)*objectScale;
+  // Project a physical grain diameter. Packed grains overlap and block light
+  // from behind. Once free, they fan out as finer, individually lit grains.
+  float diameter=.0084*size*uMaterial.size*res.y*lens/max(.03,-viewPoint.z);
+  facet=vec2(seed,r);
+  if(picking){
+    project(viewPoint);
+    gl_PointSize=clamp(diameter*(1.-.54*loose),1.5,24.);
+    tint=vec3(opacity);
+    blur=0.;
+    return;
+  }
+  vec3 V=normalize(eye-pos);
+  float key=smoothstep(-.54,.9,dot(n,sun));
+  float edge=pow(1.-abs(clamp(dot(n,V),-1.,1.)),3.)*uMaterial.rim;
+  vec3 base=pigment(n,key,edge);
+  // Grains under the outer strata receive diffuse light. As a stroke or a
+  // gust pulls them out, they catch the same light as the exposed grains.
+  float access=max(loose,smoothstep(.54,.88,section.x));
+  base*=.43+.57*access;
+  float variation=mix(1.,.75+.50*seed,uMaterial.grainVariation);
+  if(core){
+    project(viewPoint);
+    gl_Position.z+=.06*(1.-viewPoint.z/(viewPoint.z-shadowBias));
+    gl_PointSize=clamp(diameter,1.28,32.)*(1.-loose);
+    if(loose>=.98)gl_Position=vec4(2.,2.,2.,1.);
+    tint=base*variation*uMaterial.color;
+    blur=uMaterial.opacity*(1.-loose);
+    return;
+  }
+
+  float a=6.283185*q+time*(.18+.45*r);
+  float y=2.*seed-1.;
+  vec3 facetNormal=normalize(vec3(cos(a)*sqrt(1.-y*y),y,sin(a)*sqrt(1.-y*y))+.23*velocity);
+  float shine=pow(max(0.,dot(facetNormal,normalize(V+sun))),uMaterial.shininess);
+  float spark=pow(hash(vec2(seed,51.)),uMaterial.sparkleExponent)
+              *(.23+pow(max(0.,sin(seed*257.+time*uMaterial.sparkleSpeed*2.5)),12.));
+  float light=(.75+.81*key+.27*edge)*(.22+.78*access);
+  tint=base*.21+light*(uMaterial.highlightColor*shine*uMaterial.reflectivity+
+      uMaterial.sparkleColor*uMaterial.sparkle*spark);
+  vec3 ash=mix(uMaterial.dustColor,uMaterial.dustLightColor,r);
+  tint+=loose*mix(base,ash,.48)*(.34+.52*seed);
+  float subpixel=mix(.45,1.,smoothstep(280.,650.,res.y));
+  grain(viewPoint,size*(1.62+1.12*spark+1.05*shine),opacity*subpixel);
+  // Only glints close to the foremost layer can escape through packed grains.
+  float bias=(shadowBias-.009*objectScale)*(1.-loose);
+  gl_Position.z+=.06*(1.-viewPoint.z/(viewPoint.z-bias));
+  looseLight=loose*min(1.,dot(tint,vec3(1.5)));
+}`;
+  }
+  var volumeFragment = `#version 300 es
+${common}
+${materialGLSL}
+in vec3 tint;
+in float blur;
+in float looseLight;
+in vec2 facet;
+uniform bool core;
+out vec4 color;
+void main(){
+  vec2 p=gl_PointCoord*2.-1.;
+  float a=facet.x*6.283185;
+  p=mat2(cos(a),sin(a),-sin(a),cos(a))*p;
+  p.y*=mix(mix(1.02,1.25,facet.y),1.,core?0.:blur);
+  float d=dot(p,p);
+  if(d>1. || (picking && tint.r<.08))discard;
+  if(core){
+    // Stable microfacets give a magnified grain a rough, broken edge.
+    float grit=hash(floor(p*4.)+facet.x*97.);
+    if(d>.74+.26*grit)discard;
+    float face=(1.04-.26*d+.12*p.x)*(.7+.6*grit);
+    color=vec4(tint*face,blur*(1.-smoothstep(.68,1.,d)));
+    return;
+  }
+  float falloff=mix(exp(-uMaterial.falloff*d),.58*(1.-smoothstep(.65,1.,d)),blur);
+  color=vec4(tint*falloff,looseLight*falloff);
+}`;
+  function volumeShaders(motion, palette, { surface = false } = {}) {
+    const attributes = inputs(surface);
+    return {
+      dynamics: dynamics(motion, attributes),
+      vertex: volumeVertex(motion, palette, attributes),
+      fragment: volumeFragment
+    };
+  }
+
   // src/whale.js
   var { cos, sin, abs, pow, PI, exp } = Math;
   var bell = (x) => exp(-x * x);
@@ -1330,12 +1760,15 @@ void main(){
     -0.122,
     -0.058
   ];
+  function jawLine(u) {
+    return 0.49 - 0.69 * Math.min(1, u / 0.285) ** 1.4;
+  }
   function torso(t, v) {
     const a = v * twoPi, h = cos(a), side = sin(a);
     const u = t < 0.07 ? t * t * (2 - t / 0.07) / 0.07 : t;
     const r = t < 0.07 ? t : u;
     const x = 1.17 - 2.37 * u;
-    const jaw = 0.49 - 0.69 * Math.min(1, u / 0.285) ** 1.4;
+    const jaw = jawLine(u);
     const mouth = (h - jaw) * curve(heights, r);
     const face = 1 / (1 + exp((u - 0.276) * 170));
     const eye = Math.hypot((u - 0.267) * 2.37, (h + 0.07) * 0.29);
@@ -1394,44 +1827,121 @@ void main(){
       1
     ];
   }
-  function whaleGeometry(random) {
+  function whalePatches() {
     const patches = [
       { sample: torso, count: 250000, mapU: (u, rng) => rng() < 0.45 ? u * 0.62 : u }
     ];
     for (const s of [-1, 1]) {
-      patches.push({ sample: flipper(s), count: 21000, flip: s > 0, weight: 1 });
-      patches.push({ sample: fluke(s), count: 15300, flip: s > 0 });
+      patches.push({ sample: flipper(s), count: 21000, flip: s > 0, weight: 1, part: 1 });
+      patches.push({ sample: fluke(s), count: 15300, flip: s > 0, part: 2 });
     }
-    patches.push({ sample: dorsal, count: 8500, mapU: (u) => 1 - (1 - u) ** (1 / 2.3) });
-    return surfaceGeometry(patches, random);
+    patches.push({ sample: dorsal, count: 8500, part: 3, mapU: (u) => 1 - (1 - u) ** (1 / 2.3) });
+    return patches;
   }
-  var swim = `
-vec3 orient(vec3 p,float pose){
-  p.xy=rot(.245+.045*sin(pose*.32))*p.xy;
-  p.xz=rot(.18+.085*sin(pose*.24))*p.xz;
-  return p;
-}
-void deform(inout vec3 p,inout vec3 n,float pose,inout float phase,inout float wake){
-  phase=pose*1.03+2.55*p.x;
-  float tail=smoothstep(.0,1.35,-p.x);
-  float flap=.33*sin(pose*.76)*weight;
-  vec2 shoulder=vec2(-.068,sign(p.z)*.215);
-  p.yz=rot(flap*sign(p.z))*(p.yz-shoulder)+shoulder;
-  n.yz=rot(flap*sign(p.z))*n.yz;
-  p.y+=tail*.19*sin(phase)+.032*sin(pose*.61);
-  n.xy=rot(tail*(.41*cos(phase)-.18*sin(phase)))*n.xy;
-  p.z+=tail*.103*sin(phase*.65);
-  wake=.22*tail;
-  p=orient(p,pose);
-  n=orient(n,pose);
-}
-`;
+  function whaleGeometry(random) {
+    return surfaceGeometry(whalePatches(), random);
+  }
+  function faceSamples(u, v, random) {
+    const pick = random();
+    if (pick < 0.00062) {
+      const angle = twoPi * v;
+      const radius = 0.014 + 0.005 * (random() - 0.5);
+      const side = Math.acos(-0.07 + radius * sin(angle) / 0.29) / twoPi;
+      return [0.267 + radius * cos(angle) / 2.37, random() < 0.5 ? side : 1 - side];
+    }
+    if (pick < 0.004) {
+      const t = 0.045 + 0.225 * random();
+      const side = Math.acos(jawLine(t) - (0.009 + 0.004 * random()) / curve(heights, t)) / twoPi;
+      return [t, v < 0.5 ? side : 1 - side];
+    }
+    return [u < 0.08 ? 0.08 * (u / 0.08) ** 0.62 : u, v];
+  }
+  function whaleVolume(random) {
+    const patches = whalePatches();
+    patches[0].mapSection = faceSamples;
+    return volumeGeometry(patches, random);
+  }
   function torsoInterior(random) {
     const [x, y, z] = torso(random(), random());
     const center = curve(spine, (1.17 - x) / 2.37);
     const r = Math.sqrt(random());
     return [x, center + (y - center) * r, z * r];
   }
+  var whaleMotion = `
+vec3 pose(vec3 p,float t){
+  float phase=t*1.03+2.55*point.x;
+  float tail=smoothstep(.0,1.35,-point.x);
+  if(part==1.){
+    float side=sign(point.z);
+    vec2 shoulder=vec2(-.068,side*.215);
+    p.yz=rot(side*.33*sin(t*.76))*(p.yz-shoulder)+shoulder;
+  }
+  p.y+=tail*.19*sin(phase)+.032*sin(t*.61);
+  p.z+=tail*.103*sin(phase*.65);
+  p.xy=rot(.245+.045*sin(t*.32))*p.xy;
+  p.xz=rot(.18+.085*sin(t*.24))*p.xz;
+  return p;
+}
+
+vec3 orient(vec3 n,float t){
+  if(part==1.)n.yz=rot(sign(point.z)*.33*sin(t*.76))*n.yz;
+  n.xy=rot(smoothstep(0.,1.35,-point.x)*.42*cos(t*1.03+2.55*point.x))*n.xy;
+  n.xy=rot(.245+.045*sin(t*.32))*n.xy;
+  n.xz=rot(.18+.085*sin(t*.24))*n.xz;
+  return n;
+}
+
+vec3 destination(float r,float q){
+  float fraction=section.x;
+  float phase=6.283185*seed+time*(.53+.58*r);
+  float rim=smoothstep(.52,.84,fraction);
+  float feature=part==0.?smoothstep(.34,.82,pattern.x):0.;
+  float marking=max(smoothstep(.12,1.,pattern.x+1.-pattern.y)*rim,feature);
+  float freedom=(1.-.93*marking)*(1.-.82*rim);
+  vec3 center=point-fraction*radial;
+  float radius=fraction+freedom*sin(phase)*(.18*(1.-rim)+.033);
+  radius=mix(radius,.998,max(marking,rim*.79));
+  vec3 arm=radial*radius;
+  if(part==0.){
+    // Inner grains circulate, outer grains slide in shorter arcs.
+    float roll=max(0.,1.-rim-feature)*(.28+.22*q)*time*sign(seed-.5);
+    arm.yz=rot(roll+freedom*.15*sin(phase))*arm.yz;
+  }else{
+    // Curl around the leading edge of a flipper or fluke.
+    vec3 axis=part==1.?vec3(-.79,-.47,sign(point.z)*.5):vec3(-.38,.49,sign(point.z)*.71);
+    arm+=cross(normalize(axis),radial)*(.26*freedom*sin(phase));
+  }
+  vec3 p=center+arm;
+  float wave=point.x*7.+point.z*4.+time*.94;
+  float lane=p.y*53.+p.z*5.+1.35*sin(wave*.67)+time*.34;
+  lane+=1.3*sin(wave*.81+point.y*14.+time*.35)+.6*cos(point.y*21.-wave);
+  // Circulate the interior while the outer grains move in short arcs.
+  vec3 eddy=vec3(.017*cos(lane*.7+wave),.022*sin(lane),.018*cos(lane+wave));
+  eddy*=part==0.?1.:.52;
+  eddy+=vec3(.013*sin(phase),.008*sin(phase*1.7),.013*cos(phase));
+  p+=freedom*eddy;
+  float gust=noise(vec2(point.x*3.5+time*.48,point.y*8.+point.z*4.+time*.22));
+  float loose=smoothstep(.58,.96,gust+.19*r+.11*smoothstep(.3,1.4,-point.x));
+  float lift=(1.-marking)*shedding*(.24+.76*rim)*pow(q,10.)*loose;
+  vec3 away=radial/max(.025,length(radial));
+  p+=lift*(away*.155+vec3(-.4*wind,.095*sin(wave)+.047,.09*cos(wave)));
+  return pose(p,time);
+}
+`;
+  var whalePigment = `
+vec3 pigment(vec3 n, float key, float edge){
+  float vein=noise(point.xy*vec2(5.4,26.)+point.z*7.+sin(point.x*8.)*.8);
+  float cool=smoothstep(.04,.66,-section.z+.17*(vein-.5));
+  vec3 warm=mix(uMaterial.baseColor,uMaterial.lightColor,.24+.72*key);
+  vec3 hue=mix(warm,uMaterial.undersideColor,cool);
+  float glow=.25*pattern.x+.34*edge+.20*key;
+  hue=mix(hue,uMaterial.highlightColor,clamp(glow,0.,1.));
+  float fill=cool*(.06+.30*max(0.,-n.y));
+  float light=uMaterial.ambient+uMaterial.diffuse*key+fill+.2*edge+.255*pattern.x;
+  return hue*light*pattern.y*(.78+.36*vein);
+}
+`;
+  var swimmingWhale = volumeShaders(whaleMotion, whalePigment);
 
   // src/sand.js
   function packWhale(geometry) {
@@ -1710,22 +2220,30 @@ void main(){
     tint=gold*(.17+.46*r*r)*(.59+.41*sin(a*3.-time*.18))*(.64+flicker);
   }
   vec3 rel=pos-center;
-  float start=clamp(.57+.19*rel.x*clamp(wind*4.,-1.,1.)+.26*fracture(rel)+.065*(q-.5),.24,.79);
+  float front=.57+.19*rel.x*clamp(wind*4.,-1.,1.)+.26*fracture(rel);
+  float start=clamp(front+.065*(q-.5),.24,.79);
+  float packedUntil=min(start,max(.24,front));
   float age=erode(pos,rel,n,start,vec3(q,r,seed.x));
   float lift=smoothstep(.0,.054,age);
   tint+=gold*(.05+.51*pow(r,4.))*lift;
   tint*=1.-smoothstep(.06,.21,age);
-  particle(surface,pos,vec3(.008,.019,.028)+tint*.084,density*(1.-smoothstep(.0,.04,age)),size,1.);
+  particle(surface,pos,vec3(.008,.019,.028)+tint*.084,density,packedUntil,size,1.);
 }`;
 
   // src/scene.js
   function audisand() {
     const random = seededRandom(225);
     const whale = particleObject({
-      geometry: whaleGeometry(random),
-      vertex: surfaceVertex(swim),
+      geometry: whaleVolume(random),
+      ...swimmingWhale,
       shedding: 1,
-      material: particleMaterial()
+      material: particleMaterial({
+        baseColor: [0.68, 0.31, 0.112],
+        ambient: 0.192,
+        shininess: 42,
+        sparkleExponent: 22,
+        sparkleColor: [1, 0.8, 0.46]
+      })
     });
     const cloud = seedGeometry(350000, random);
     const planet = particleObject({
@@ -1768,60 +2286,856 @@ void main(){
     return [planet, whale, floor, streams, dust];
   }
   function granularScene(objects) {
-    const [planet, whale, floor, , dust] = objects;
-    const sand = sandWhale(whale.geometry);
+    const [planet, , floor, , dust] = objects;
+    const sand = sandWhale(whaleGeometry());
     const bed = { ...floor, vertex: bedVertex, position: [0, sand.physics.min[1], 0] };
     return { sand, objects: [{ ...planet, erodes: false }, sand.object, bed, dust] };
   }
 
-  // src/sound.js
-  function atmosphere() {
-    const ctx = new AudioContext;
-    const bus = ctx.createGain();
-    bus.gain.value = 0;
-    bus.connect(ctx.destination);
-    function modulate(param, rate, amount) {
-      const lfo = ctx.createOscillator(), gain = ctx.createGain();
-      lfo.frequency.value = rate;
-      gain.gain.value = amount;
-      lfo.connect(gain).connect(param);
-      lfo.start();
-    }
-    const chord = [55, 82.405, 110, 110.25, 164.81, 220, 277.18, 329.63, 493.88];
-    chord.forEach((freq, i) => {
-      const tone = ctx.createOscillator(), gain = ctx.createGain(), pan = ctx.createStereoPanner();
-      tone.frequency.value = freq;
-      gain.gain.value = 0.092 / (1 + i * 0.59);
-      pan.pan.value = 0.55 * Math.sin(i * 3.8);
-      modulate(gain.gain, 0.023 + 0.011 * i, gain.gain.value * 0.93);
-      modulate(tone.detune, 0.031 + i * 0.005, 3.1);
-      tone.connect(gain).connect(pan).connect(bus);
-      tone.start();
-    });
-    const waves = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), volume = ctx.createGain();
-    waves.buffer = ctx.createBuffer(1, ctx.sampleRate * 6, ctx.sampleRate);
-    const samples = waves.buffer.getChannelData(0);
-    for (let i = 0;i < samples.length; i++)
-      samples[i] = Math.random() * 2 - 1;
-    waves.loop = true;
-    volume.gain.value = 0.11;
-    filter.frequency.value = 400;
-    modulate(filter.frequency, 0.066, 220);
-    waves.connect(filter).connect(volume).connect(bus);
-    waves.start();
-    let timer;
-    return (enabled) => {
-      clearTimeout(timer);
-      if (enabled)
-        ctx.resume();
-      bus.gain.setTargetAtTime(enabled ? 0.56 : 0, ctx.currentTime, enabled ? 0.8 : 0.16);
-      if (!enabled)
-        timer = setTimeout(() => ctx.suspend(), 1100);
+  // src/jellyfish.js
+  var { PI: PI2, sin: sin2, cos: cos2, sqrt } = Math;
+  var tau = PI2 * 2;
+  function bell2(u, v) {
+    const a = tau * v;
+    const t = 1.76 * sqrt(u);
+    const rib = cos2(a * 16 + 0.5 * sin2(t * 4));
+    const edge = u ** 6;
+    const radius = 0.57 * sin2(t) * (1 + (0.018 + 0.037 * edge) * rib);
+    const y = 0.49 * cos2(t) + 0.036 * edge * cos2(16 * a);
+    const veins = (0.5 + 0.5 * cos2(16 * a + sin2(t * 4) * 0.5)) ** 8;
+    return [radius * cos2(a), y, radius * sin2(a), veins * u + edge, 0.7 + 0.3 * rib];
+  }
+  function gills(u, v) {
+    const a = tau * v;
+    const radius = 0.52 * sqrt(u);
+    const ruffle = cos2(a * 48 + 2 * sin2(u * 4));
+    return [
+      radius * cos2(a),
+      -0.1 + 0.06 * u + 0.028 * ruffle,
+      radius * sin2(a),
+      u ** 4,
+      0.68 + 0.32 * ruffle
+    ];
+  }
+  function arm(i, fine) {
+    const a = (i + 0.5) * tau / (fine ? 32 : 8);
+    const length = fine ? 1.56 + 0.29 * cos2(i * 7.3) : 1.38 + 0.34 * sin2(i * 9);
+    return (u, v) => {
+      const b = a + u * (fine ? 0.8 : 2.1);
+      const wave = sin2(u * 9 + a * 2);
+      const w = (1 - u ** 2) * (fine ? 0.005 : 0.081 + 0.027 * cos2(17 * u + i));
+      const fold = w * cos2(tau * v);
+      const r = (fine ? 0.54 : 0.185) * (1 - 0.7 * u) + 0.095 * u * wave + fold;
+      const curl = w * sin2(tau * v) * 0.31 + fold * sin2(57 * u + i) * 0.93;
+      return [
+        r * cos2(b) - curl * sin2(b) + u * 0.08 * sin2(11 * u + a),
+        -0.038 - u * length + fold * 0.27 * cos2(57 * u + i),
+        r * sin2(b) + curl * cos2(b),
+        fine ? i % 3 / 2 : cos2(tau * v) ** 8,
+        1 - 0.75 * u ** 2
+      ];
     };
   }
+  var motion = `
+vec3 orient(vec3 n,float t){
+  n.xy=rot(-.063*sin(t*.72))*n.xy;
+  return n;
+}
+vec3 pose(vec3 p,float t){
+  float trail=max(0.,-point.y);
+  float phase=1.75*t+point.y*3.;
+  float pulse=sin(phase)+.21*sin(phase*2.);
+  p.xz*=1.+.092*pulse;
+  p.y-=.044*pulse;
+  p.x+=trail*(.116*sin(phase*.63+point.z*3.)-.086*trail*wind);
+  p.z+=trail*.14*cos(phase*.83+point.x*4.);
+  p=orient(p,t);
+  p.y+=.09*sin(t*.7);
+  return p;
+}
+vec3 destination(float r,float q){
+  float pulse=time+seed*6.283;
+  float radius=mix(section.x,.998,.78*smoothstep(.53,.86,section.x));
+  vec3 p=point+(radius-section.x)*radial;
+  p+=.004*vec3(cos(pulse),sin(pulse*1.5),cos(pulse*.75));
+  float drift=shedding*pow(q,11.)*(.15+.85*noise(point.xy*6.+time*.34));
+  p+=drift*(.24*section.yzw+vec3(.08*sin(pulse),-.44*wind,.11*cos(pulse)));
+  return pose(p,time);
+}
+`;
+  var palette = `
+vec3 pigment(vec3 n,float key,float edge){
+  float channel=.5+.5*sin(22.*point.y+3.*sin(7.*point.x+4.*point.z)-time*.67);
+  float pulse=pow(.5+.5*cos(12.*point.y+2.*time),5.);
+  float vein=pattern.x;
+  vec3 hue=mix(uMaterial.baseColor,uMaterial.lightColor,.27*channel+.53*key);
+  hue=mix(hue,uMaterial.highlightColor,.46*smoothstep(.28,1.5,vein));
+  float lum=.26+.47*key+.19*edge+.38*vein+.18*pulse;
+  if(part==1.){
+    hue=mix(uMaterial.undersideColor,uMaterial.lightColor,vein);
+    lum=.5+.48*channel;
+  }
+  if(part==2.){
+    hue=mix(hue,uMaterial.undersideColor,smoothstep(.44,.82,channel)*(.28+.62*vein));
+    lum*=.96;
+  }
+  if(part==3.){
+    hue=vein<.2?uMaterial.lightColor:(vein<.8?uMaterial.undersideColor:uMaterial.highlightColor);
+    lum=.32+.42*pulse+.38*channel;
+  }
+  float glow=.48*max(0.,n.y)+.35*edge;
+  if(part==0.)hue+=vec3(.75,.27,.13)*(glow+.63*vein*vein);
+  return hue*lum*pattern.y;
+}
+`;
+  var jellyShaders = volumeShaders(motion, palette);
+  function jellyfish() {
+    const patches = [
+      { sample: bell2, count: 157000, flip: true },
+      { sample: gills, count: 42000, part: 1 }
+    ];
+    for (let i = 0;i < 8; i++)
+      patches.push({ sample: arm(i, false), count: 12500, part: 2, flip: true });
+    for (let i = 0;i < 32; i++)
+      patches.push({ sample: arm(i, true), count: 1250, part: 3, flip: true });
+    const random = seededRandom(512);
+    const jelly = particleObject({
+      ...jellyShaders,
+      geometry: volumeGeometry(patches, random),
+      position: [0.31, 0.159, 0],
+      rotation: [0.19, 0, -0.97],
+      shedding: 0.96,
+      material: particleMaterial({
+        baseColor: [0.147, 0.004, 0.032],
+        lightColor: [0.94, 0.025, 0.105],
+        undersideColor: [0.01, 0.5, 0.57],
+        highlightColor: [1, 0.49, 0.21],
+        sparkleColor: [1, 0.32, 0.18],
+        sparkleExponent: 30,
+        shininess: 51,
+        dustColor: [0.63, 0.012, 0.024],
+        dustLightColor: [0.025, 0.6, 0.72]
+      })
+    });
+    const dust = particleObject({
+      geometry: seedGeometry(56000, random),
+      vertex: world,
+      layer: 2,
+      packed: false,
+      erodes: false,
+      material: particleMaterial({
+        baseColor: [0.15, 0.012, 0.06],
+        lightColor: [0.035, 0.54, 0.66],
+        sparkleExponent: 17
+      })
+    });
+    return [jelly, dust];
+  }
+
+  // src/sun-arch.js
+  var { PI: PI3, sin: sin3, cos: cos3, hypot } = Math;
+  function arch(u, v) {
+    const t = PI3 * u, a = 2 * PI3 * v;
+    const height = sin3(t);
+    const base = (1 - height) ** 3;
+    const x = -0.74 * cos3(t) + 0.048 * sin3(3 * t + 0.2);
+    const y = -0.86 + 1.47 * height;
+    const dx = 0.74 * sin3(t) + 0.144 * cos3(3 * t + 0.2);
+    const dy = 1.47 * cos3(t);
+    const angle = a + 0.53 * sin3(5 * t) + 0.35 * cos3(2 * t);
+    const vein = 0.5 + 0.5 * cos3(18 * angle + 1.1 * sin3(7 * angle + t * 4));
+    const rib = 0.5 + 0.5 * cos3(7 * angle + 3 * t);
+    const width = 0.15 + 0.075 * rib + 0.024 * vein + base * 0.28 + 0.038 * cos3(5 * t - 0.5);
+    const radius = width * cos3(a) / hypot(dx, dy);
+    const z = 0.16 * sin3(a) * (1 + 0.42 * base + 0.19 * rib + 0.09 * vein) + 0.09 * cos3(4 * t);
+    return [x - radius * dy, y + radius * dx, z, vein ** 8, 0.46 + 0.43 * rib + 0.11 * vein];
+  }
+  var motion2 = `
+vec3 pose(vec3 p,float t){return p;}
+vec3 orient(vec3 n,float t){return n;}
+vec3 destination(float r,float q){
+  float rim=smoothstep(.5,.85,section.x);
+  vec3 p=point+radial*(1.-section.x)*.82*rim;
+  float gust=noise(point.xy*5.+time*.25);
+  float lift=pow(q,15.)*smoothstep(.35,.85,gust)*shedding;
+  float phase=seed*15.+p.y*4.+time;
+  p+=.002*vec3(sin(phase),cos(phase),sin(phase*.82));
+  return p+lift*(.085*section.yzw+vec3(-.64*wind,.11*sin(phase),.16*cos(phase)));
+}
+`;
+  var palette2 = `
+vec3 pigment(vec3 n,float key,float edge){
+  vec3 toSun=vec3(0.,.13,0.)-point;
+  float sunlit=max(0.,dot(normalize(toSun),n));
+  float glow=sunlit*sunlit/(.27+dot(toSun,toSun));
+  float mineral=noise(point.xy*vec2(18.,3.)+point.z*7.);
+  vec3 shade=mix(uMaterial.baseColor,uMaterial.undersideColor,min(1.,.14+.79*key));
+  float gold=.5*key*key+.4*glow+.08*edge;
+  vec3 hue=shade+uMaterial.lightColor*gold+uMaterial.highlightColor*.24*pattern.x*(gold+.13);
+  return hue*pattern.y*(.67+.54*mineral);
+}
+`;
+  var sunVertex = `#version 300 es
+${common}
+${project}
+${windField}
+layout(location=0) in vec4 seed;
+void main(){
+  float u=seed.x, v=seed.y, r=seed.z, q=seed.w;
+  float a=u*6.283185;
+  vec2 axis=vec2(cos(a),sin(a));
+  vec3 p;
+  float size=1.1, density=0.;
+  vec3 shade=uMaterial.lightColor;
+  if(gl_VertexID<30000){
+    float z=v*2.-1.;
+    vec3 n=vec3(axis*sqrt(1.-z*z),z);
+    p=n*(.145+.003*r+.054*pow(q,18.));
+    shade=mix(uMaterial.highlightColor,shade,pow(q,5.));
+    density=1.-smoothstep(.55,1.,q);
+    size+=1.05*r;
+    tint=shade*(.12+.42*r);
+  }else if(gl_VertexID<56000){
+    float id=floor(v*6.);
+    float radius=.224+id*.038;
+    if(id>3.5){
+      float tick=floor(u*144.);
+      float angle=6.283185*tick/144.;
+      axis=vec2(cos(angle),sin(angle));
+      radius+=r*(mod(tick,12.)<.5?.045:.011);
+    }
+    p=vec3(rot(time*.047)*axis*(radius+.002*q),0.);
+    if(id==2.||id==3.){
+      p.yz=rot(1.17+id*.06)*p.yz;
+      p.xy=rot(-.55+time*.081)*p.xy;
+    }
+    tint=shade*(.025+.12*q);
+  }else{
+    float fall=fract(v+time*(.16+.075*q));
+    float radius=(.03+.053*fall)*r*r;
+    p=vec3(radius*axis.x-.058*wind*fall*fall,-.99*fall,radius*axis.y);
+    p.x+=.024*sin(fall*9.+time)*fall;
+    size+=.61*q;
+    tint=shade*(.09+.56*pow(q,5.))*(1.-.71*fall);
+  }
+  vec3 pos=worldPoint(p);
+  if(brush.z>0.){
+    vec3 cameraPoint=camera(pos);
+    vec2 delta=cameraPoint.xy+brush.xy*cameraPoint.z;
+    float push=brush.z*(1.-smoothstep(0.,.24+.17*q,length(delta)));
+    pos+=view*vec3(rot(push)*delta*(.7+r),.19*v)*push;
+    density*=1.-smoothstep(0.,.24,push);
+  }
+  vec3 surface=pos;
+  float start=.49+.19*q+.12*fracture(p);
+  float age=erode(pos,p,normalize(p),start,seed.xyz);
+  tint*=1.-smoothstep(.04,.22,age);
+  particle(surface,pos,shade*.4,density,start,size,1.);
+}`;
+  var dunes = `#version 300 es
+${common}
+${project}
+layout(location=0) in vec4 seed;
+void main(){
+  float x=9.*(seed.x-.5);
+  float z=7.*(seed.y-.5);
+  float r=seed.z,q=seed.w;
+  float ridge=z*4.3+.63*sin(x*3.42+z*2.+flow*.25);
+  float dune=.5+.5*cos(2.*ridge+sin(ridge*.64-x*2.));
+  float y=-.826+.135*dune+.021*sin(13.*ridge+x*6.)+.024*r;
+  vec3 p=vec3(x,y,z);
+  float sunPath=exp(-7.*abs(x+.14*sin(3.*ridge)))*smoothstep(-1.2,.3,z);
+  float light=.1+pow(dune,4.)*(.34+q*q)+.84*sunPath;
+  tint=mix(uMaterial.baseColor,uMaterial.lightColor,sunPath);
+  tint*=light*(.22+1.3*r*r+3.*pow(q,21.))*(1.-smoothstep(1.9,4.1,length(p.xz)));
+  grain(camera(p),1.47+1.1*q,1.);
+}`;
+  var basalt = volumeShaders(motion2, palette2);
+  function sunArch() {
+    const random = seededRandom(921);
+    const stone = particleObject({
+      ...basalt,
+      geometry: volumeGeometry([{ sample: arch, count: 401000, flip: true }], random),
+      shedding: 1,
+      material: particleMaterial({
+        baseColor: [0.019, 0.025, 0.06],
+        undersideColor: [0.1, 0.28, 0.36],
+        lightColor: [1, 0.48, 0.14],
+        dustColor: [0.12, 0.18, 0.25],
+        dustLightColor: [0.99, 0.54, 0.18],
+        sparkleExponent: 38,
+        shininess: 75,
+        reflectivity: 0.52,
+        sparkle: 0.64,
+        size: 1.13
+      })
+    });
+    const geometry = seedGeometry(340000, random);
+    const sun = particleObject({
+      geometry,
+      vertex: sunVertex,
+      count: 68000,
+      position: [0, 0.13, 0],
+      material: particleMaterial({ lightColor: [1, 0.42, 0.062], highlightColor: [1, 0.81, 0.39] })
+    });
+    const dust = particleObject({
+      geometry,
+      vertex: world,
+      count: 32000,
+      layer: 2,
+      packed: false,
+      erodes: false,
+      material: particleMaterial({
+        baseColor: [0.061, 0.27, 0.32],
+        lightColor: [0.8, 0.39, 0.083],
+        sparkleExponent: 18
+      })
+    });
+    return [stone, sun, duneField(geometry), dust];
+  }
+  function duneField(geometry) {
+    return particleObject({
+      geometry,
+      vertex: dunes,
+      packed: false,
+      erodes: false,
+      material: particleMaterial({ baseColor: [0.095, 0.21, 0.29], lightColor: [1, 0.51, 0.16] })
+    });
+  }
+
+  // src/sculpture.js
+  var tau2 = 2 * Math.PI;
+  var mix = (a, b, t) => a.map((x, i) => x + t * (b[i] - x));
+  function line(a, b, count, ink = 1, brightness = 1, weight = 0) {
+    return { count, weight, sample: (u) => [...mix(a, b, u), ink, brightness] };
+  }
+  function ring(radius, count, ink = 1, brightness = 1, weight = 0, center = [0, 0, 0], tilt = 0) {
+    return {
+      count,
+      weight,
+      sample(u) {
+        const a = tau2 * u, y = radius * Math.sin(a);
+        return [
+          center[0] + radius * Math.cos(a),
+          center[1] + y * Math.cos(tilt),
+          center[2] + y * Math.sin(tilt),
+          ink,
+          brightness
+        ];
+      }
+    };
+  }
+  function sphere(center, radius, count, ink = 0, brightness = 1, weight = 0) {
+    return {
+      count,
+      weight,
+      flip: true,
+      sample(u, v) {
+        const y = 1 - 2 * u, r = radius * Math.sqrt(1 - y * y);
+        return [
+          center[0] + r * Math.cos(tau2 * v),
+          center[1] + radius * y,
+          center[2] + r * Math.sin(tau2 * v),
+          ink,
+          brightness
+        ];
+      }
+    };
+  }
+  function dust(count = 37000, baseColor = [0.055, 0.19, 0.28], lightColor = [1, 0.48, 0.15]) {
+    return particleObject({
+      geometry: seedGeometry(count, seededRandom(423)),
+      vertex: world,
+      layer: 2,
+      packed: false,
+      erodes: false,
+      material: particleMaterial({ baseColor, lightColor, sparkleExponent: 18 })
+    });
+  }
+  var stationary = `
+vec3 pose(vec3 p,float t){return p;}
+vec3 orient(vec3 n,float t){return n;}
+`;
+  var grains = `
+vec3 destination(float r,float q){
+  float phase=seed*6.283185+time*.72;
+  float field=noise(point.xy*5.+point.z*3.+time*.25);
+  float lift=shedding*pow(q,14.)*smoothstep(.25,.92,field);
+  vec3 jitter=vec3(r-.5,sin(phase),cos(phase)*.7);
+  vec3 p=point+(.002+.009*pow(r,5.))*jitter;
+  p+=lift*(vec3(-.57*wind,.07*sin(point.x*7.+time),0.)+.15*jitter);
+  return pose(p,time);
+}
+`;
+  var metal = `
+vec3 pigment(vec3 n,float key,float edge){
+  float glint=pow(max(0.,dot(n,normalize(sun+normalize(eye-worldPoint(point))))),9.);
+  vec3 hue=mix(uMaterial.baseColor,uMaterial.lightColor,key);
+  if(pattern.x==1.)hue=uMaterial.highlightColor;
+  if(pattern.x==2.)hue=uMaterial.undersideColor;
+  float lum=uMaterial.ambient+uMaterial.diffuse*key+.14*edge+.33*glint;
+  return hue*pattern.y*(pattern.x==1.?1.:lum);
+}
+`;
+  function sculpture(patches, { motion: motion3 = stationary, palette: palette3 = metal, material = {}, seed = 261, ...options } = {}) {
+    return particleObject({
+      geometry: surfaceGeometry(patches, seededRandom(seed)),
+      ...volumeShaders(motion3 + grains, palette3, { surface: true }),
+      material: particleMaterial({ sparkleExponent: 32, shininess: 56, ...material }),
+      shedding: 0.55,
+      ...options
+    });
+  }
+
+  // src/galaxy.js
+  var spiral = `#version 300 es
+${common}
+${project}
+${windField}
+layout(location=0) in vec4 seed;
+void main(){
+  float r=.17+2.84*pow(seed.x,1.35);
+  float band=floor(seed.y*7.);
+  float fuzz=(fract(seed.y*7.)-.5)*(.58+.97*seed.w);
+  float a=band*.8976+3.12*log(r)+fuzz+time*.091/(r+.47);
+  float w=sin(8.*r+band+time*.18);
+  a+=.17*w+.1*sin(r*16.+fuzz*5.);
+  vec3 p=vec3(cos(a)*r,sin(a)*r,(seed.z-.5)*(.15+.32*r)*seed.w+.071*w);
+  p.yz=rot(-.61)*p.yz;
+  p.xy=rot(.27)*p.xy;
+  vec3 pos=worldPoint(p);
+  if(brush.z>0.){
+    vec3 d=camera(pos);
+    vec2 delta=d.xy+brush.xy*d.z;
+    float strength=brush.z*(1.-smoothstep(.0,.46,length(delta)));
+    pos+=view*vec3(rot(strength)*delta*(2.1+seed.z),.26*seed.w)*strength;
+  }
+  float start=.47+.13*p.x*sign(wind)+.18*fracture(p)+.09*(seed.z-.5);
+  float age=erode(pos,p,normalize(p),clamp(start,.01,.77),seed.yzw);
+  float ash=noise(p.xy*4.+seed.w*.51+time*.049);
+  vec3 hue=mix(uMaterial.baseColor,uMaterial.lightColor,exp(-2.24*(r-.17)));
+  if(band==3.||band==6.)hue=mix(hue,uMaterial.undersideColor,smoothstep(.38,.91,r)*ash);
+  float star=pow(seed.w,13.)*uMaterial.sparkle;
+  float glow=.32+.56*exp(-12.*(r-.17))+1.06*star;
+  tint=hue*glow*(.12+.91*ash)*(.31+seed.z)*(1.-smoothstep(1.53,2.93,r));
+  tint*=1.-smoothstep(.065,.23,age);
+  grain(camera(pos),1.38+1.26*seed.z+star*2.18,1.13);
+  looseLight=min(1.,dot(tint,vec3(1.5)));
+}`;
+  function galaxy() {
+    const voidCore = sculpture([sphere([0, 0, 0], 0.177, 46000)], {
+      shedding: 0,
+      material: { color: [0.004, 0.004, 0.008], sparkle: 0, reflectivity: 0, size: 1.22 }
+    });
+    const disk = particleObject({
+      geometry: seedGeometry(564000, seededRandom(527)),
+      vertex: spiral,
+      packed: false,
+      material: particleMaterial({
+        baseColor: [0.82, 0.006, 0.048],
+        lightColor: [1, 0.62, 0.16],
+        undersideColor: [0.015, 0.33, 0.35]
+      })
+    });
+    return [voidCore, disk, dust(61000, [0.13, 0.024, 0.079], [0.97, 0.28, 0.123])];
+  }
+
+  // src/fleet.js
+  var { sin: sin4, cos: cos4, abs: abs2 } = Math;
+  var bevel = (x) => Math.sign(x) * abs2(x) ** 0.46;
+  function hull(u, v) {
+    const a = tau2 * v;
+    const radius = (1 - u ** 2.3) * (0.88 + 0.21 * sin4(u * 4.8));
+    const y = 0.115 * bevel(cos4(a)) * radius;
+    const z = 0.186 * bevel(sin4(a)) * radius;
+    const gold = abs2(y) < 0.005 && u > 0.16 && u < 0.89 || abs2(u - 0.12) < 0.005;
+    const plate = 0.78 + 0.22 * cos4(14 * a) - 0.27 * cos4(49 * u) ** 30;
+    return [-0.84 + 1.92 * u, y + 0.057 * u, z, gold ? 1 : 0, gold ? 1.4 : plate];
+  }
+  function sail(side, cruiser) {
+    return (u, v) => {
+      const a = tau2 * v;
+      const w = (cruiser ? 0.67 : 0.33) * (1 - u ** 1.48) + 0.018;
+      const span = (cruiser ? 1.04 : 0.73) * u;
+      const chord = bevel(cos4(a));
+      const x = (cruiser ? 0.09 - 0.98 * u : 0.45 + 0.16 * sin4(4 * u) - 0.19 * u * u) + w * chord;
+      const thickness = (0.043 + 0.072 * (1 - u)) * bevel(sin4(a)) * (1 - u * 0.85);
+      const stripe = abs2(chord - 0.84) < 0.019 || abs2(u - 0.84) < 0.009 || abs2(u - 0.865) < 0.004;
+      const panel = 0.54 + 0.45 * u + 0.34 * chord + 0.16 * cos4(36 * u) ** 8;
+      const y = cruiser ? 0.1 * u + 0.095 * sin4(u * 3.2) + thickness : side * (span + 0.026);
+      const z = cruiser ? side * (0.095 + span) : thickness + 0.064 * sin4(u * 4);
+      return [x, y, z, stripe ? 1 : chord < -0.67 ? 2 : 0, stripe ? 1.31 : panel];
+    };
+  }
+  function drive(x, radius, count) {
+    const patch = ring(radius, count, 1, 1.48);
+    return {
+      count,
+      sample(u, v) {
+        const [y, z] = patch.sample(u, v);
+        return [x, y, z, 1, 0.35 + cos4(u * 23 * tau2) ** 8];
+      }
+    };
+  }
+  function hullParts(cruiser) {
+    const parts = [
+      { sample: hull, count: 95000, flip: true },
+      sphere([0.03, 0.113, 0], 0.086, 6500, 2),
+      drive(-0.837, 0.109, 2300)
+    ];
+    for (const side of [-1, 1]) {
+      parts.push({ sample: sail(side, cruiser), count: 71000, flip: cruiser ? side < 0 : side > 0 });
+      parts.push({
+        weight: 1,
+        count: 27500,
+        sample(u, v) {
+          const a = tau2 * v, radius = (0.037 + 0.11 * u) * (0.16 + 0.84 * sin4(19 * a) ** 4);
+          return [
+            -0.78 - u * 2,
+            0.015 + radius * cos4(a),
+            0.096 * side + radius * sin4(a),
+            u < 0.081 ? 1 : 0,
+            (1 - u) ** 2
+          ];
+        }
+      });
+    }
+    if (cruiser) {
+      parts.push(drive(-0.48, 0.63, 8900), drive(-0.52, 0.596, 8700), drive(-0.54, 0.66, 8200));
+      for (let i = 0;i < 16; i++) {
+        const a = tau2 * i / 16;
+        parts.push({
+          count: 1500,
+          sample(u, v) {
+            const r = 0.15 + 0.47 * u, t = a + 0.16 * u + 0.028 * bevel(cos4(v * tau2));
+            return [-0.4 - 0.11 * u + 0.014 * sin4(v * tau2), r * cos4(t), r * sin4(t), 2, 1];
+          }
+        });
+      }
+    } else {
+      for (const side of [-1, 1])
+        parts.push(sphere([0.55, 0.15 * side, 0.09], 0.11, 6900, 1, 0.82));
+    }
+    return parts;
+  }
+  var flight = `
+vec3 pose(vec3 p,float t){
+  if(part==1.){
+    float trail=max(0.,-.78-p.x);
+    float wav=sin(trail*6.+2.*t+14.*p.z);
+    p.y+=trail*(.16*wav-.059*wind);
+    p.z+=trail*.13*cos(trail*3.+t);
+    p.x-=.09*trail*sin(seed*24.+t*3.);
+  }
+  p.yz=rot(.16*sin(t*.63+objectPosition.x))*p.yz;
+  p.y+=.072*sin(.9*t+objectPosition.y*3.);
+  return p;
+}
+vec3 orient(vec3 n,float t){
+  n.yz=rot(.16*sin(t*.63+objectPosition.x))*n.yz;
+  return n;
+}
+`;
+  var lacquer = `
+vec3 pigment(vec3 n,float key,float edge){
+  vec3 body=mix(uMaterial.baseColor,uMaterial.lightColor,.2+.74*key);
+  if(pattern.x==2.)body=uMaterial.undersideColor;
+  if(part==1.)return mix(body,uMaterial.highlightColor,.74*pattern.x)*pattern.y;
+  if(pattern.x==1.)return uMaterial.highlightColor*pattern.y;
+  return body*pattern.y*(.23+.77*key+.31*edge);
+}
+`;
+  function ship(cruiser, density = 1) {
+    const patches = hullParts(cruiser);
+    for (const p of patches)
+      p.count = Math.ceil(p.count * density);
+    return sculpture(patches, {
+      motion: flight,
+      palette: lacquer,
+      shedding: 0.31,
+      position: cruiser ? [0.1, 0.026, 0] : [0.36, 0.018, 0.06],
+      scale: cruiser ? 0.86 : 1,
+      rotation: cruiser ? [0.58, 0.69, 0.18] : [0.24, 0.35, 0.29],
+      material: {
+        baseColor: [0.132, 0.003, 0.02],
+        lightColor: [0.87, 0.035, 0.085],
+        undersideColor: [0.068, 0.117, 0.17],
+        highlightColor: [1, 0.53, 0.145],
+        dustColor: [0.62, 0.002, 0.018],
+        sparkleColor: [1, 0.45, 0.21],
+        size: density < 1 ? 2.05 : 1.27
+      }
+    });
+  }
+  function fleet() {
+    const lead = ship(false);
+    const escort = ship(false, 0.24);
+    const escorts = [
+      [-1.13, 0.19, -0.68],
+      [-0.51, 0.71, -1.48],
+      [-0.28, -0.89, -0.78]
+    ].map((position, i) => ({
+      ...escort,
+      position,
+      scale: [0.48, 0.32, 0.37][i]
+    }));
+    return [lead, ...escorts, dust(41000)];
+  }
+  function jumpship() {
+    const planet = particleObject({
+      geometry: seedGeometry(127000),
+      vertex: orrery,
+      scale: 1.9,
+      position: [-2.2, 1.1, -2.6],
+      material: particleMaterial({ baseColor: [0.05, 0.105, 0.24], lightColor: [0.135, 0.79, 0.93] })
+    });
+    return [ship(true), planet, dust()];
+  }
+
+  // src/radiant.js
+  function framework() {
+    const phi = (1 + Math.sqrt(5)) / 2, vertices = [];
+    for (const a of [-1, 1])
+      for (const b of [-phi, phi]) {
+        vertices.push([0, a, b], [a, b, 0], [b, 0, a]);
+      }
+    const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) < 2.01;
+    const faces = [], beams = [];
+    for (const [i, a] of vertices.entries())
+      for (let j = i + 1;j < vertices.length; j++) {
+        const b = vertices[j];
+        if (!near(a, b))
+          continue;
+        beams.push(line(a, b, 1030, 1, 1, 1));
+        for (let k = j + 1;k < vertices.length; k++) {
+          const c = vertices[k];
+          if (!near(a, c) || !near(b, c))
+            continue;
+          const center = mix(mix(a, b, 0.5), c, 1 / 3);
+          const apex = center.map((x) => x * 1.62);
+          for (const [p, q] of [
+            [a, b],
+            [b, c],
+            [c, a]
+          ]) {
+            beams.push(line(p, apex, 790, 1, 0.79, 1), line(mix(p, q, 0.5), apex, 375, 1, 0.53, 1));
+          }
+          const inner = center.map((x) => x * 0.72);
+          for (const face of faces)
+            if (face.ids.filter((id) => [i, j, k].includes(id)).length === 2)
+              beams.push(line(inner, face.inner, 560, 2, 1.34, 2));
+          faces.push({ ids: [i, j, k], inner });
+        }
+      }
+    for (const p of vertices)
+      beams.push(sphere(p, 0.039, 470, 1, 2, 1));
+    return beams;
+  }
+  var turn = `
+vec3 pose(vec3 p,float t){
+  float spin=part==1.?1.:-1.38;
+  p+=.037*vec3(sin(seed*443.),cos(seed*356.),sin(seed*35.))*pow(seed,3.);
+  p.xz=rot(t*.113*spin)*p.xz;
+  p.yz=rot(.46+t*.068*spin)*p.yz;
+  p.xy=rot(.34+t*.037)*p.xy;
+  return p;
+}
+vec3 orient(vec3 n,float t){return pose(n,t);}
+`;
+  var gold = `
+vec3 pigment(vec3 n,float key,float edge){
+  float lit=.25+.75*pow(.5+.5*sin(time*1.36+point.x*2.5+point.z*3.),3.);
+  vec3 hue=part==1.?uMaterial.lightColor:uMaterial.highlightColor;
+  return hue*pattern.y*(.25+lit+1.8*pow(seed,5.));
+}
+`;
+  function radiant() {
+    const cage = sculpture(framework(), {
+      motion: turn,
+      palette: gold,
+      packed: false,
+      scale: 0.35,
+      shedding: 0.16,
+      material: {
+        size: 4.8,
+        emission: 0.97,
+        lightColor: [1, 0.39, 0.055],
+        highlightColor: [1, 0.76, 0.32]
+      }
+    });
+    const star = sculpture([sphere([0, 0, 0], 0.086, 17000, 1, 1.32)], {
+      shedding: 0.13,
+      material: { highlightColor: [1, 0.75, 0.35] }
+    });
+    const tracery = [];
+    for (let i = 0;i < 10; i++) {
+      const a = i * tau2 / 10;
+      const at = (r) => [Math.cos(a) * r, Math.sin(a) * r, -0.64];
+      tracery.push(line(at(0.82), at(2.78), 1120, 1, 0.44), ring(0.045, 340, 1, 0.7, 0, at(1.21)));
+    }
+    for (const r of [1.05, 1.1, 1.23, 1.63])
+      tracery.push(ring(r, 6500, 1, 0.5, 0, [0, 0, -0.64]));
+    const dial = sculpture(tracery, {
+      packed: false,
+      shedding: 0,
+      material: { emission: 0.79, highlightColor: [1, 0.38, 0.06] }
+    });
+    return [cage, star, dial, dust(62000, [0.14, 0.034, 0.009], [1, 0.45, 0.053])];
+  }
+  function lattice() {
+    const truss = [];
+    const node = (i, j, k) => [(i + j % 2 * 0.5) * 0.62, (j + k * 0.37) * 0.54, k * 0.85 - 0.25];
+    for (let k = -2;k <= 1; k++)
+      for (let j = -3;j <= 3; j++)
+        for (let i = -4;i <= 4; i++) {
+          const a = node(i, j, k);
+          for (const b of [
+            node(i + 1, j, k),
+            node(i, j + 1, k),
+            node(i + Math.sign(j % 2 - (j + 1) % 2), j + 1, k)
+          ]) {
+            truss.push(line(a, b, 282, 1, 1, 1));
+          }
+          if (k < 1) {
+            const peak = node(i, j, k + 1);
+            truss.push(line(a, peak, 230, 1, 0.78, 1), line(a, node(i + 1, j, k + 1), 210, 1, 0.58, 1));
+          }
+        }
+    const sweep = `
+  vec3 pose(vec3 p,float t){
+    p+=.014*vec3(sin(seed*413.),cos(seed*316.),sin(seed*35.))*pow(seed,3.);
+    p.z+=.17*sin(2.*p.x+2.*p.y+t*.6);
+    p.xy=rot(.32+.08*sin(t*.25))*p.xy;
+    p.xz=rot(.62+.19*sin(t*.25))*p.xz;
+    return p;
+  }
+  vec3 orient(vec3 n,float t){return n;}
+  `;
+    return [
+      sculpture(truss, {
+        packed: false,
+        motion: sweep,
+        palette: gold,
+        shedding: 0.05,
+        material: { lightColor: [1, 0.42, 0.075], size: 2.12, emission: 1.32 }
+      }),
+      dust(48000)
+    ];
+  }
+
+  // src/relics.js
+  var { sin: sin5, cos: cos5, abs: abs3 } = Math;
+  function silk(u, v) {
+    const x = 2.69 * u - 1.2, y = (v - 0.5) * 1.08;
+    const r = Math.hypot(x + 0.68, y), a = Math.atan2(y, x + 0.68);
+    const hem = abs3(y) > 0.499 && abs3(y) < 0.514;
+    const rays = r > 0.225 && r < 0.38 && abs3(sin5(a * 12)) < 0.42 * (0.39 - r) * 12 && sin5(a) > -0.25;
+    const emblem = abs3(r - 0.21) < 0.01 || abs3(r - 0.38) < 0.004 || r < 0.144 && y > -0.022 || rays || abs3(x + 0.68) < 0.29 && y < -0.03 && y > -0.21 && abs3(sin5(y * 65)) < 0.29;
+    return [x, y, 0, hem || emblem ? 1 : 0, 0.82 + 0.18 * cos5(v * 254)];
+  }
+  var waves = `
+vec3 pose(vec3 p,float t){
+  if(part==0.)return p;
+  float u=(p.x+1.2)/2.69;
+  float a=9.*u-t*1.56+p.y*1.7;
+  p.z+=u*(.29*sin(a)+.078*cos(a*2.7-p.y*3.));
+  p.y+=u*(.14*sin(a*.79)+.046*cos(p.y*11.+a)+.14);
+  float fray=smoothstep(.43,1.,u)*pow(seed,.82);
+  p+=fray*vec3(.64*wind,.16*sin(p.y*14.+seed*4.+t)+.19*cos(p.y*18.),.12*cos(seed*15.));
+  return p;
+}
+vec3 orient(vec3 n,float t){
+  float u=(point.x+1.2)/2.69;
+  n.xz=rot(u*.86*cos(9.*u-t*1.56+point.y*1.7))*n.xz;
+  return n;
+}
+`;
+  function standard() {
+    return [
+      sculpture([
+        { sample: silk, count: 363000, weight: 1 },
+        line([-1.2, -1.49, 0], [-1.2, 0.76, 0], 5900, 1, 0.61),
+        sphere([-1.2, 0.79, 0], 0.048, 2100, 1, 0.84)
+      ], {
+        motion: waves,
+        rotation: [-0.19, 0.16, 0.094],
+        shedding: 0.23,
+        palette: `
+  vec3 pigment(vec3 n,float key,float edge){
+    if(pattern.x>0.)return uMaterial.highlightColor*pattern.y*(.43+.46*key);
+    float fold=.5+.5*sin(point.x*3.36-time*1.56+point.y*1.7);
+    vec3 shade=mix(uMaterial.baseColor,uMaterial.lightColor,.08+.78*fold*fold);
+    return shade*pattern.y*(.41+.38*fold+.22*edge);
+  }`,
+        material: {
+          baseColor: [0.16, 0.002, 0.041],
+          lightColor: [0.97, 0.013, 0.064],
+          highlightColor: [1, 0.59, 0.19],
+          dustColor: [0.45, 0.01, 0.03],
+          size: 1.22
+        }
+      }),
+      dust()
+    ];
+  }
+  function dial(center, radius) {
+    const patches = [];
+    for (const scale of [0.71, 0.945, 1, 1.52])
+      patches.push(ring(scale * radius, 4500, 1, 0.67, 0, center));
+    for (let i = 0;i < 96; i++) {
+      const a = i * tau2 / 96;
+      const at = (r) => [center[0] + radius * r * cos5(a), center[1] + radius * r * sin5(a), center[2]];
+      patches.push(line(at(1.01), at(i % 8 === 0 ? 2.2 : 1.065), i % 8 === 0 ? 650 : 90, 1, 0.79));
+      if (i % 8 === 0)
+        patches.push(line(at(0.94), at(-0.49), 580, 1, 0.63));
+    }
+    return sculpture(patches, {
+      packed: false,
+      shedding: 0,
+      material: { highlightColor: [1, 0.53, 0.167], emission: 0.79 }
+    });
+  }
+  function spire() {
+    const stone = {
+      count: 362000,
+      flip: true,
+      sample(u, v) {
+        const a = tau2 * v;
+        const pleat = 0.5 + 0.5 * cos5(23 * a + u * 6 + sin5(a * 7 + u * 10));
+        const radius = (0.127 + 0.47 * u ** 9 + 0.11 * u + 0.014 * sin5(a * 5) + 0.024 * pleat) * (1 - (1 - u) ** 7) ** 0.72;
+        return [
+          radius * cos5(a) + 0.05 * sin5(u * 4),
+          0.785 - 1.66 * u + 0.098 * sin5(a) * sin5(u * 4),
+          radius * sin5(a),
+          0,
+          0.35 + 0.65 * pleat
+        ];
+      }
+    };
+    const needle = sculpture([stone], {
+      material: { baseColor: [0.046, 0.128, 0.192], lightColor: [1, 0.75, 0.41], size: 1.14 },
+      shedding: 0.39,
+      position: [-0.1, 0, 0]
+    });
+    return [needle, dial([-0.1, 0.56, -0.45], 0.47), duneField(seedGeometry(360000)), dust()];
+  }
+
+  // src/gallery.js
+  var scenes = [
+    { name: "Whale", createObjects: audisand, granularScene, skyStyle: 0 },
+    { name: "Jellyfish", createObjects: jellyfish, skyStyle: 1 },
+    { name: "Sun Arch", createObjects: sunArch, skyStyle: 2 },
+    { name: "Singularity", createObjects: galaxy, skyStyle: 4 },
+    { name: "Solar Fleet", createObjects: fleet, skyStyle: 5 },
+    { name: "Radiant", createObjects: radiant, skyStyle: 3 },
+    { name: "Lattice", createObjects: lattice, skyStyle: 3 },
+    { name: "Jumpship", createObjects: jumpship, skyStyle: 6 },
+    { name: "Standard", createObjects: standard, skyStyle: 5 },
+    { name: "Spire", createObjects: spire, skyStyle: 2 }
+  ];
 
   // src/main.js
-  var setup = { createObjects: audisand, granularScene };
+  var setup = scenes[0];
   var $ = (s) => document.querySelector(s);
   var canvas = $("canvas");
   var play = $("#play");
@@ -1837,7 +3151,14 @@ void main(){
     aperture: 5.6,
     focus: cameraDistance(home.zoom, innerWidth, innerHeight) - 0.16
   };
-  var state = { ...goal, time: 3, flow: 3, target: [0, 0, 0], brush: [0, 0, 0] };
+  var state = {
+    ...goal,
+    skyStyle: setup.skyStyle,
+    time: 3,
+    flow: 3,
+    target: [0, 0, 0],
+    brush: [0, 0, 0]
+  };
   var objects;
   var experiment;
   var sand;
@@ -1878,7 +3199,7 @@ void main(){
     document.body.classList.remove("quiet");
     clearTimeout(quietTimer);
     quietTimer = setTimeout(() => {
-      if (panel.hidden && !pointers.size && !document.querySelector("button:focus-visible"))
+      if (panel.hidden && !pointers.size && !document.querySelector("button:focus-visible,select:focus"))
         document.body.classList.add("quiet");
     }, 4600);
   }
@@ -1967,7 +3288,7 @@ void main(){
   var dissolve = $("#dissolve");
   var scatter = $("#scatter");
   var wind = $("#wind");
-  var motion = $("#speed");
+  var motion3 = $("#speed");
   var sweep = 0;
   function updateSweep(direction) {
     sweep = direction;
@@ -2025,14 +3346,13 @@ void main(){
     goal.wind = wind.valueAsNumber / 45;
     $('output[for="wind"]').value = wind.value + "%";
   };
-  motion.oninput = () => {
-    speed = motion.valueAsNumber / 100;
+  motion3.oninput = () => {
+    speed = motion3.valueAsNumber / 100;
     $('output[for="speed"]').value = speed.toFixed(2) + "×";
   };
   var physicsMode = $("#physics");
   var friction = $("#friction");
   var gravity = $("#gravity");
-  physicsMode.hidden = !setup.granularScene;
   friction.oninput = () => {
     const value = friction.valueAsNumber / 100;
     if (sand)
@@ -2057,10 +3377,13 @@ void main(){
       friction.oninput();
     } else
       sand = null;
-    scene?.setObjects(enabled ? experiment.objects : objects);
-    physicsMode.ariaPressed = String(enabled);
-    $("#sand-controls").hidden = !enabled;
-    $("#dispersal").hidden = enabled;
+    showObjects();
+  }
+  function showObjects() {
+    scene?.setObjects(sand ? experiment.objects : objects);
+    physicsMode.ariaPressed = String(!!sand);
+    $("#sand-controls").hidden = !sand;
+    $("#dispersal").hidden = !!sand;
     updateSweep(0);
     setFocusMode();
   }
@@ -2068,7 +3391,7 @@ void main(){
   function resetSettings() {
     setPhysics(false);
     setFocusMode();
-    for (const slider of [aperture, scatter, wind, motion, friction, gravity]) {
+    for (const slider of [aperture, scatter, wind, motion3, friction, gravity]) {
       slider.value = slider.defaultValue;
       slider.oninput();
     }
@@ -2116,6 +3439,47 @@ void main(){
     clearTimeout(hold);
     brushing = false;
     canvas.classList.remove("sweep");
+  }
+  var choice = $("#sceneChoice");
+  for (const [index, entry] of scenes.entries()) {
+    choice.add(new Option(entry.name, String(index)));
+  }
+  function showSceneName() {
+    choice.selectedIndex = scenes.indexOf(setup);
+    $("#sceneName").textContent = setup.name;
+    canvas.ariaLabel = setup.name + " sculpted from drifting sand. Click or tap to focus. Use the arrow keys to orbit, plus and minus to zoom, and R to reset the view.";
+    physicsMode.hidden = !setup.granularScene;
+  }
+  showSceneName();
+  function stepScene(step) {
+    selectScene((scenes.indexOf(setup) + step + scenes.length) % scenes.length);
+  }
+  $("#previousScene").onclick = () => stepScene(-1);
+  $("#nextScene").onclick = () => stepScene(1);
+  choice.onchange = () => {
+    selectScene(choice.selectedIndex);
+    choice.blur();
+  };
+  function selectScene(index) {
+    const next = scenes[index];
+    if (!next || next === setup)
+      return;
+    stopBrush();
+    tapId = null;
+    state.brush[2] = 0;
+    togglePanel(false);
+    reticle.hidden = true;
+    objects = next.createObjects();
+    setup = next;
+    experiment = sand = null;
+    state.skyStyle = next.skyStyle;
+    setProgress(0);
+    showObjects();
+    Object.assign(state, home, { target: [0, 0, 0] });
+    resetCamera();
+    state.focus = goal.focus = cameraDistance(home.zoom, canvas.width, canvas.height) - 0.16;
+    displayFocus(goal.focus);
+    showSceneName();
   }
   function zoomBy(factor) {
     goal.zoom = clamp(goal.zoom * factor, 0.16, 2.7);
@@ -2196,9 +3560,19 @@ void main(){
       togglePanel(false);
       return;
     }
-    if (e.target.matches("input") || e.target.matches("button:focus-visible") && e.key === " ")
+    if (e.target.matches("input,select") || e.target.matches("button:focus-visible") && e.key === " ")
       return;
+    if (/^[1-9]$/.test(e.key))
+      return selectScene(Number(e.key) - 1);
     const actions = {
+      "[": () => {
+        if (!e.repeat)
+          stepScene(-1);
+      },
+      "]": () => {
+        if (!e.repeat)
+          stepScene(1);
+      },
       " ": () => setPlaying(!playing),
       r: resetCamera,
       a: () => setFocusMode(),

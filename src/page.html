@@ -20,6 +20,15 @@ body.quiet canvas:not(:active){cursor:none}
 .wordmark svg{width:37px;height:37px;color:var(--gold);stroke-width:1.1}
 svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.45;stroke-linecap:round;stroke-linejoin:round}
 nav{gap:6px;pointer-events:auto;margin-inline:-10px}
+#scenes{position:absolute;left:50%;transform:translateX(-50%);margin:0;gap:0}
+#scenes button{width:44px;color:var(--gold)}
+#scenes svg{width:17px;height:17px}
+#scenes label{position:relative;height:44px;gap:9px;min-width:119px;justify-content:center;color:var(--gold);font-size:11px;letter-spacing:.17em;text-transform:uppercase;text-shadow:0 1px 4px #040819}
+#scenes label svg{width:12px;height:12px}
+#sceneChoice{position:absolute;inset:0;width:100%;opacity:0;cursor:pointer;font:14px system-ui}
+#scenes label:has(:focus-visible){outline:1px solid var(--gold)}
+@media(max-width:650px){#scenes{top:calc(max(20px,env(safe-area-inset-top)) + 44px)}}
+@media(min-width:470px) and (max-width:650px) and (max-height:490px){header .wordmark{font-size:0;gap:0}#scenes{top:max(20px,env(safe-area-inset-top))}}
 button{border:0;background:transparent;color:inherit;font:inherit;padding:0 11px;height:44px;justify-content:center;gap:12px;cursor:pointer;pointer-events:auto;text-shadow:0 1px 5px #090c13;transition:color .18s,opacity .18s}
 button:focus-visible,input:focus-visible{outline:1px solid var(--gold);outline-offset:3px}
 button:active{opacity:.65}
@@ -65,6 +74,15 @@ input::-moz-range-thumb{background:var(--gold);border:0;height:11px;width:11px;b
       <path d="M20 1v38M13 20h14"/><circle cx="20" cy="20" r="2.5" fill="currentColor"/>
     </svg>AUDISAND
   </div>
+  <nav id="scenes" aria-label="Scenes">
+    <button id="previousScene" aria-label="Previous scene" title="Previous scene ([)"><svg viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></svg></button>
+    <label>
+      <span id="sceneName" aria-live="polite"></span>
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+      <select id="sceneChoice" aria-label="Choose a scene"></select>
+    </label>
+    <button id="nextScene" aria-label="Next scene" title="Next scene (])"><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button>
+  </nav>
   <nav aria-label="Viewing options">
     <button id="audio" aria-label="Ambient sound" aria-pressed="false" title="Ambient sound">
       <svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="off" d="m16 10 5 5m0-5-5 5"/><path class="on" d="M16 8q4 4 0 8m3-11q7 7 0 14"/></svg>

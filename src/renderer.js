@@ -1,4 +1,5 @@
 import * as shaders from "./shaders.js"
+import { grainMotion } from "./dynamics.js"
 import { materialBinder } from "./material.js"
 import { rotationMatrix } from "./particles.js"
 
@@ -9,7 +10,7 @@ export function cameraDistance(zoom, width, height) {
 export function renderer(canvas, objects = []) {
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false })
   if (!gl) throw Error("WebGL 2 is unavailable. Enable hardware acceleration and reload.")
-  function program(vertex, fragment) {
+  function program(vertex, fragment, outputs) {
     const id = gl.createProgram()
     for (const [type, src] of [
       [gl.VERTEX_SHADER, vertex],
@@ -27,6 +28,7 @@ export function renderer(canvas, objects = []) {
       gl.attachShader(id, shader)
       gl.deleteShader(shader)
     }
+    if (outputs) gl.transformFeedbackVaryings(id, outputs, gl.INTERLEAVED_ATTRIBS)
     gl.linkProgram(id)
     if (!gl.getProgramParameter(id, gl.LINK_STATUS)) {
       const message = gl.getProgramInfoLog(id)
@@ -51,6 +53,11 @@ export function renderer(canvas, objects = []) {
     const vbo = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo)
     gl.bufferData(gl.ARRAY_BUFFER, data, version == null ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW)
+    bindGeometry(vbo, sizes)
+    return { vao, vbo, version }
+  }
+  function bindGeometry(vbo, sizes) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo)
     const stride = sizes.reduce((a, b) => a + b)
     let offset = 0
     sizes.forEach((n, i) => {
@@ -58,13 +65,13 @@ export function renderer(canvas, objects = []) {
       gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, offset * 4)
       offset += n
     })
-    return { vao, vbo, version }
   }
   const programs = new Map()
   const buffers = new Map()
+  const motions = new Map()
   let draws = []
   function prepare(object) {
-    const { vertex, fragment, geometry } = object
+    const { vertex, fragment, geometry, dynamics } = object
     const key = vertex + "\0" + fragment
     if (!programs.has(key)) {
       const p = program(vertex, fragment)
@@ -72,11 +79,23 @@ export function renderer(canvas, objects = []) {
       programs.set(key, p)
     }
     if (!buffers.has(geometry)) buffers.set(geometry, buffer(geometry))
-    return { object, shader: programs.get(key), gpu: buffers.get(geometry) }
+    const gpu = buffers.get(geometry)
+    if (dynamics && !motions.has(object)) {
+      const motion = grainMotion(gl, program, () => bindGeometry(gpu.vbo, geometry.sizes), object)
+      motions.set(object, { geometry, dynamics, motion })
+    }
+    return { object, shader: programs.get(key), gpu, motion: motions.get(object)?.motion }
   }
   // Reconcile only when membership or geometry changes. A material or
   // transform edit is read directly by the next render, with no new uploads.
   function setObjects(next) {
+    const members = new Set(next)
+    for (const [object, { geometry, dynamics, motion }] of motions) {
+      if (members.has(object) && geometry === object.geometry && dynamics === object.dynamics)
+        continue
+      motion.dispose()
+      motions.delete(object)
+    }
     draws = next.map(prepare)
     gl.bindVertexArray(null)
     const geometries = new Set(next.map((object) => object.geometry))
@@ -198,6 +217,7 @@ export function renderer(canvas, objects = []) {
       zoom,
       scatter = 0,
       wind = 1,
+      skyStyle = 0,
       flow = 0,
       time = 0,
       target,
@@ -223,6 +243,31 @@ export function renderer(canvas, objects = []) {
       gl.uniform1f(p.lens, lens)
       gl.uniform3fv(p.brush, brush)
     }
+    function useObject(p, object) {
+      use(p)
+      gl.uniform1f(p.shedding, object.shedding)
+      gl.uniform3fv(p.objectPosition, object.position)
+      gl.uniformMatrix3fv(p.objectRotation, false, rotationMatrix(object.rotation))
+      gl.uniform1f(p.objectScale, object.scale)
+    }
+    function visible(object) {
+      return (
+        object.visible &&
+        object.material.opacity &&
+        object.material.size &&
+        !(object.erodes && scatter >= 1)
+      )
+    }
+    for (const { object, gpu, motion } of draws) {
+      if (!visible(object)) continue
+      const { geometry } = object
+      if (geometry.version !== gpu.version) {
+        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vbo)
+        gl.bufferSubData(gl.ARRAY_BUFFER, 0, geometry.data)
+        gpu.version = geometry.version
+      }
+      motion?.advance(time, (p) => useObject(p, object))
+    }
     bind(scene)
     if (pick) {
       gl.enable(gl.SCISSOR_TEST)
@@ -230,6 +275,8 @@ export function renderer(canvas, objects = []) {
       gl.colorMask(false, false, false, false)
     } else {
       use(sky)
+      gl.uniform1i(sky.skyStyle, skyStyle)
+      gl.uniform1f(sky.scatter, scatter)
       screen()
     }
     gl.clear(gl.DEPTH_BUFFER_BIT)
@@ -237,32 +284,23 @@ export function renderer(canvas, objects = []) {
     // Finish every packed surface before any additive glints. Picking uses
     // the same transforms and materials, with the depth bias disabled.
     function drawParticles(core) {
-      for (const { object, shader, gpu } of draws) {
-        const { material, geometry } = object
-        if (!object.visible || !material.opacity || !material.size) continue
-        if ((core && !object.packed) || (object.erodes && scatter >= 1)) continue
+      for (const { object, shader, gpu, motion } of draws) {
+        const { material } = object
+        if (!visible(object) || (core && !object.packed)) continue
         if (!core && !pick && !object.additive) continue
-        if (geometry.version !== gpu.version) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vbo)
-          gl.bufferSubData(gl.ARRAY_BUFFER, 0, geometry.data)
-          gpu.version = geometry.version
-        }
-        use(shader)
+        useObject(shader, object)
         gl.uniform1i(shader.core, core)
         gl.uniform1i(shader.layer, object.layer)
         gl.uniform1f(shader.scatter, object.erodes ? scatter : 0)
-        gl.uniform1f(shader.shedding, object.shedding)
-        gl.uniform3fv(shader.objectPosition, object.position)
-        gl.uniformMatrix3fv(shader.objectRotation, false, rotationMatrix(object.rotation))
-        gl.uniform1f(shader.objectScale, object.scale)
         shader.bindMaterial(material)
-        gl.bindVertexArray(gpu.vao)
+        gl.bindVertexArray(motion?.vao ?? gpu.vao)
         gl.drawArrays(gl.POINTS, 0, object.count)
       }
     }
     if (!pick) {
       gl.enable(gl.BLEND)
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
+      // Reserve scene alpha for the additive light of released grains.
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ZERO)
       drawParticles(true)
       gl.depthMask(false)
       gl.blendFunc(gl.ONE, gl.ONE)

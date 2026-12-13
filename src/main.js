@@ -1,8 +1,8 @@
 import { renderer, lens, cameraDistance } from "./renderer.js"
-import { audisand, granularScene } from "./scene.js"
 import { atmosphere } from "./sound.js"
+import { scenes } from "./gallery.js"
 
-const setup = { createObjects: audisand, granularScene }
+let setup = scenes[0]
 
 const $ = (s) => document.querySelector(s)
 const canvas = $("canvas"),
@@ -19,7 +19,14 @@ const goal = {
   aperture: 5.6,
   focus: cameraDistance(home.zoom, innerWidth, innerHeight) - 0.16,
 }
-const state = { ...goal, time: 3, flow: 3, target: [0, 0, 0], brush: [0, 0, 0] }
+const state = {
+  ...goal,
+  skyStyle: setup.skyStyle,
+  time: 3,
+  flow: 3,
+  target: [0, 0, 0],
+  brush: [0, 0, 0],
+}
 let objects, experiment, sand
 let playing = !reduced.matches,
   speed = 1,
@@ -61,7 +68,11 @@ function showControls() {
   document.body.classList.remove("quiet")
   clearTimeout(quietTimer)
   quietTimer = setTimeout(() => {
-    if (panel.hidden && !pointers.size && !document.querySelector("button:focus-visible"))
+    if (
+      panel.hidden &&
+      !pointers.size &&
+      !document.querySelector("button:focus-visible,select:focus")
+    )
       document.body.classList.add("quiet")
   }, 4600)
 }
@@ -212,7 +223,6 @@ motion.oninput = () => {
 const physicsMode = $("#physics"),
   friction = $("#friction"),
   gravity = $("#gravity")
-physicsMode.hidden = !setup.granularScene
 friction.oninput = () => {
   const value = friction.valueAsNumber / 100
   if (sand) sand.physics.friction = value
@@ -233,10 +243,13 @@ function setPhysics(enabled) {
     gravity.oninput()
     friction.oninput()
   } else sand = null
-  scene?.setObjects(enabled ? experiment.objects : objects)
-  physicsMode.ariaPressed = String(enabled)
-  $("#sand-controls").hidden = !enabled
-  $("#dispersal").hidden = enabled
+  showObjects()
+}
+function showObjects() {
+  scene?.setObjects(sand ? experiment.objects : objects)
+  physicsMode.ariaPressed = String(!!sand)
+  $("#sand-controls").hidden = !sand
+  $("#dispersal").hidden = !!sand
   updateSweep(0)
   setFocusMode()
 }
@@ -290,6 +303,50 @@ function stopBrush() {
   clearTimeout(hold)
   brushing = false
   canvas.classList.remove("sweep")
+}
+const choice = $("#sceneChoice")
+for (const [index, entry] of scenes.entries()) {
+  choice.add(new Option(entry.name, String(index)))
+}
+function showSceneName() {
+  choice.selectedIndex = scenes.indexOf(setup)
+  $("#sceneName").textContent = setup.name
+  canvas.ariaLabel =
+    setup.name +
+    " sculpted from drifting sand. Click or tap to focus. Use the arrow keys to orbit, plus and minus to zoom, and R to reset the view."
+  physicsMode.hidden = !setup.granularScene
+}
+showSceneName()
+function stepScene(step) {
+  selectScene((scenes.indexOf(setup) + step + scenes.length) % scenes.length)
+}
+$("#previousScene").onclick = () => stepScene(-1)
+$("#nextScene").onclick = () => stepScene(1)
+choice.onchange = () => {
+  selectScene(choice.selectedIndex)
+  choice.blur()
+}
+function selectScene(index) {
+  const next = scenes[index]
+  if (!next || next === setup) return
+  stopBrush()
+  tapId = null
+  state.brush[2] = 0
+  togglePanel(false)
+  reticle.hidden = true
+  // Create geometry on demand. Release the previous simulation and its
+  // contact history, including when leaving a paused physics experiment.
+  objects = next.createObjects()
+  setup = next
+  experiment = sand = null
+  state.skyStyle = next.skyStyle
+  setProgress(0)
+  showObjects()
+  Object.assign(state, home, { target: [0, 0, 0] })
+  resetCamera()
+  state.focus = goal.focus = cameraDistance(home.zoom, canvas.width, canvas.height) - 0.16
+  displayFocus(goal.focus)
+  showSceneName()
 }
 function zoomBy(factor) {
   goal.zoom = clamp(goal.zoom * factor, 0.16, 2.7)
@@ -370,9 +427,19 @@ window.onkeydown = (e) => {
     togglePanel(false)
     return
   }
-  if (e.target.matches("input") || (e.target.matches("button:focus-visible") && e.key === " "))
+  if (
+    e.target.matches("input,select") ||
+    (e.target.matches("button:focus-visible") && e.key === " ")
+  )
     return
+  if (/^[1-9]$/.test(e.key)) return selectScene(Number(e.key) - 1)
   const actions = {
+    "[": () => {
+      if (!e.repeat) stepScene(-1)
+    },
+    "]": () => {
+      if (!e.repeat) stepScene(1)
+    },
     " ": () => setPlaying(!playing),
     r: resetCamera,
     a: () => setFocusMode(),
