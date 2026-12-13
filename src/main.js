@@ -1,4 +1,5 @@
 import { renderer, lens, cameraDistance } from "./renderer.js"
+import { audisand as createObjects } from "./scene.js"
 import { atmosphere } from "./sound.js"
 
 const $ = (s) => document.querySelector(s)
@@ -27,7 +28,7 @@ function notice(text) {
   $("#notice").textContent = text
 }
 try {
-  scene = renderer(canvas)
+  scene = renderer(canvas, createObjects())
 } catch (error) {
   notice(error.message)
   throw error
@@ -48,7 +49,7 @@ canvas.addEventListener("webglcontextlost", (event) => {
   notice("Restoring the scene…")
 })
 canvas.addEventListener("webglcontextrestored", () => {
-  scene = renderer(canvas)
+  scene = renderer(canvas, createObjects())
   resize()
   $("#notice").hidden = true
 })

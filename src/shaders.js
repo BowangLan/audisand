@@ -1,3 +1,5 @@
+import { materialGLSL } from "./material.js"
+
 export const screen = `#version 300 es
 out vec2 uv;
 void main(){
@@ -5,7 +7,7 @@ void main(){
   gl_Position=vec4(uv*2.-1.,0.,1.);
 }`
 
-const common = `
+export const common = `
 precision highp float;
 uniform mat3 view;
 uniform vec3 eye;
@@ -71,7 +73,14 @@ void main(){
   color=vec4(col,1.);
 }`
 
-const project = `
+export const project = `
+${materialGLSL}
+uniform vec3 objectPosition;
+uniform mat3 objectRotation;
+uniform float objectScale;
+vec3 worldPoint(vec3 point){
+  return objectPosition+objectRotation*point*objectScale;
+}
 out vec3 tint;
 out float blur;
 vec3 camera(vec3 pos){
@@ -83,6 +92,8 @@ void project(vec3 p){
 }
 void grain(vec3 p,float size,float strength){
   project(p);
+  tint*=uMaterial.color*uMaterial.emission*uMaterial.opacity;
+  size*=uMaterial.size;
   float scale=res.y/900.;
   // Loose grains are picked at their centers, independently of their bokeh.
   if(picking){
@@ -99,6 +110,7 @@ void grain(vec3 p,float size,float strength){
 `
 export const grainFragment = `#version 300 es
 precision highp float;
+${materialGLSL}
 in vec3 tint;
 in float blur;
 uniform bool picking,core;
@@ -117,11 +129,11 @@ void main(){
     return;
   }
   gl_FragDepth=gl_FragCoord.z;
-  float a=mix(exp(-3.4*d),(.43+.32*smoothstep(.43,.8,d))*(1.-smoothstep(.78,1.,d)),blur);
+  float a=mix(exp(-uMaterial.falloff*d),(.43+.32*smoothstep(.43,.8,d))*(1.-smoothstep(.78,1.,d)),blur);
   color=vec4(tint*a,1.);
 }`
 
-const windField = `
+export const windField = `
 // Both sculptures erode in their own material coordinates. Coarse noise
 // removes whole patches, finer octaves fray their edges grain by grain.
 uniform bool core;
@@ -133,7 +145,7 @@ float fracture(vec3 p){
 }
 
 // An analytic path makes the breakup reversible and scrubbable. Age is
-// measured from each grain's release, so the tail goes before the head.
+// measured from each grain's release, so the sweep can be reversed.
 float erode(inout vec3 pos, vec3 material, vec3 n, float start, vec3 rnd){
   float age=max(0.,scatter-start);
   if(age==0.)return 0.;
@@ -171,15 +183,21 @@ void particle(vec3 surface,vec3 pos,vec3 shade,float density,float size,float st
   // Pick the same area the packed surface covers, even on its dark side.
   // At macro scale, gaps between glints would otherwise expose the far side.
   float closeUp=1.-smoothstep(.65,2.4,-p.z);
-  float footprint=mix(size*12.,22.,closeUp);
+  float footprint=mix(size*12.,22.,closeUp)*uMaterial.size;
   gl_PointSize=clamp(footprint*res.y/(-900.*p.z),1.45,44.);
   if(core)gl_Position.z+=.06*(1.-p.z/(p.z-shadowBias));
-  tint=picking?vec3(1.):shade;
-  blur=picking?0.:density*mix(1.,.82,closeUp);
+  tint=picking?vec3(1.):shade*uMaterial.color;
+  blur=picking?0.:density*uMaterial.opacity*mix(1.,.82,closeUp);
 }
 `
 
-export const whaleVertex = `#version 300 es
+// Motion is independent of the geometry and material. It runs in local space.
+export function surfaceVertex(
+  motion = `
+void deform(inout vec3 p,inout vec3 n,float pose,inout float phase,inout float wake){}
+`,
+) {
+  return `#version 300 es
 ${common}
 ${project}
 ${windField}
@@ -187,43 +205,34 @@ layout(location=0) in vec3 point;
 layout(location=1) in vec2 pattern;
 layout(location=2) in vec3 normal;
 layout(location=3) in float seed;
-layout(location=4) in float fin;
-vec3 orient(vec3 p,float pose){
-  p.xy=rot(.245+.045*sin(pose*.32))*p.xy;
-  p.xz=rot(.18+.085*sin(pose*.24))*p.xz;
-  return p;
-}
+layout(location=4) in float weight;
+uniform float shedding;
+${surfaceLighting}
+${motion}
 void main(){
   float r=hash(vec2(seed,31.));
   float worn=fracture(point);
   float edge=point.x*clamp(wind*4.,-1.,1.);
   float start=clamp(.395+.242*edge+.38*worn+.065*(seed-.5)-.075*pow(r,7.),.008,.77);
-  // The released grains retain the swimming pose they had at release.
+  // The released grains retain the pose they had at release.
   float pose=time-10.*max(0.,scatter-start);
   vec3 p=point, n=normal;
-  float phase=pose*1.03+2.55*p.x;
-  float tail=smoothstep(.0,1.35,-p.x);
-  float flap=.33*sin(pose*.76)*fin;
-  vec2 shoulder=vec2(-.068,sign(p.z)*.215);
-  p.yz=rot(flap*sign(p.z))*(p.yz-shoulder)+shoulder;
-  n.yz=rot(flap*sign(p.z))*n.yz;
-  p.y+=tail*.19*sin(phase)+.032*sin(pose*.61);
-  n.xy=rot(tail*(.41*cos(phase)-.18*sin(phase)))*n.xy;
-  p.z+=tail*.103*sin(phase*.65);
+  float phase=pose, wake=0.;
+  deform(p,n,pose,phase,wake);
+  vec3 surface=worldPoint(p);
+  vec3 axis=objectRotation*n;
   float field=noise(point.xy*5.+point.z*3.+vec2(time*.13,0.));
   float grit=noise(point.xy*24.+point.z*13.);
-  vec3 relative=camera(orient(p,pose));
+  vec3 relative=camera(surface);
   vec2 away=relative.xy+brush.xy*relative.z;
   float push=brush.z*(1.-smoothstep(.0,.34+.12*field,length(away)));
   push*=.55+.6*grit;
-  float peel=.23*field+.14*grit+.22*tail+push*1.22;
+  float peel=.23*field+.14*grit+wake;
   float q=hash(vec2(seed,72.));
-  float release=smoothstep(.32,1.2,peel+pow(r,12.)*.86);
+  float release=smoothstep(.32,1.2,shedding*(peel+pow(r,12.)*.86)+push*1.22);
   float drift=release*(.4+q*1.25);
-  vec3 axis=orient(n,pose);
   // Shadow the packed surface only. Offsetting its depth discs along with
   // the windblown glints would punch dark holes in the silhouette.
-  vec3 surface=orient(p,pose);
   vec3 pos=surface;
   pos+=axis*(.0015+.0045*seed+.015*pow(r,10.));
   vec3 stream=vec3(-.78*wind,.24*sin(phase*1.3+point.z*5.+q)+.11,.3*cos(phase+point.y*5.));
@@ -232,155 +241,39 @@ void main(){
   pos.yz+=drift*.16*vec2(cos(phase+q*5.+drift*6.),sin(phase+q*5.+drift*6.));
   float age=erode(pos,point,axis,start,vec3(q,r,seed));
   float airborne=smoothstep(.0,.075,age);
+  shadeSurface(surface,pos,axis,field,q,drift,start,age,airborne);
+}`
+}
+
+const surfaceLighting = `
+void shadeSurface(vec3 surface,vec3 pos,vec3 axis,float field,float q,float drift,float start,float age,float airborne){
   vec3 V=normalize(eye-pos);
   float facing=dot(axis,V);
-  float rim=pow(1.-clamp(abs(facing),0.,1.),3.);
+  float rim=uMaterial.rim*pow(1.-clamp(abs(facing),0.,1.),3.);
   float light=clamp(dot(axis,sun)*.61+.46,0.,1.);
-  float shine=pow(max(dot(axis,normalize(V+sun)),0.),13.);
+  float shine=uMaterial.reflectivity*pow(max(dot(axis,normalize(V+sun)),0.),uMaterial.shininess);
   float vein=.45+.55*noise(vec2(point.x*6.,point.y*30.+point.z*16.+field*3.));
-  vec3 bronze=vec3(.57,.185,.062);
-  vec3 gold=vec3(1.,.59,.205);
-  vec3 ice=vec3(.155,.66,.74);
-  vec3 shade=mix(bronze,ice,smoothstep(.05,.48,-axis.y+.19*field));
-  vec3 hue=mix(shade,gold,smoothstep(.23,.77,light));
-  hue=mix(hue,vec3(1.,.868,.625),clamp(shine+.47*rim+.31*pattern.x,0.,1.));
-  float lum=(.115+.7*light*light+.39*shine+.82*rim+.48*pattern.x)*pattern.y;
-  float twinkle=pow(max(0.,sin(seed*257.+time*2.5)),16.);
-  float glint=pow(q,9.)*(.5+twinkle*1.9);
-  tint=hue*lum*vein*(.22+1.35*seed+glint*2.);
-  tint+=vec3(.85,.42,.14)*glint*.17;
+  vec3 ice=uMaterial.undersideColor;
+  vec3 shade=mix(uMaterial.baseColor,ice,smoothstep(.05,.48,-axis.y+.19*field));
+  vec3 hue=mix(shade,uMaterial.lightColor,smoothstep(.23,.77,light));
+  hue=mix(hue,uMaterial.highlightColor,clamp(shine+.47*rim+.31*pattern.x,0.,1.));
+  float lum=(uMaterial.ambient+uMaterial.diffuse*light*light+.39*shine+.82*rim+.48*pattern.x)*pattern.y;
+  float twinkle=pow(max(0.,sin(seed*257.+time*uMaterial.sparkleSpeed*2.5)),16.);
+  float glint=uMaterial.sparkle*pow(q,uMaterial.sparkleExponent)*(.5+twinkle*1.9);
+  tint=hue*lum*vein*(mix(1.,.22+1.35*seed,uMaterial.grainVariation)+glint*2.);
+  tint+=uMaterial.sparkleColor*glint*.17;
   tint*=mix(.32,1.,smoothstep(-.48,.04,facing));
   tint*=1.-.58*smoothstep(.43,1.,light);
   tint*=1.-.52*smoothstep(.56,1.,abs(view[2].x));
   float front=smoothstep(0.,.055,scatter)*(1.-smoothstep(.0,.064,abs(scatter-start)));
-  vec3 ash=mix(vec3(.89,.29,.104),vec3(1.,.77,.44),q);
+  vec3 ash=mix(uMaterial.dustColor,uMaterial.dustLightColor,q);
   ash=mix(ash,ice*.84,smoothstep(.05,.55,-axis.y)*.76);
   tint+=ash*(.16+.67*glint)*front;
   tint=mix(tint,ash*(.17+.76*seed+glint)*(.54+field),airborne*.74);
   tint*=1.-smoothstep(.092,.23,age);
   float density=.90*(1.-smoothstep(.006,.048,age))*(1.-smoothstep(.004,.06,drift));
   vec3 base=hue*lum*.24*vein+vec3(.009,.013,.019);
-  particle(surface,pos,base,density,.89+seed*.94+glint*.83+airborne*.47,1.06+drift*.47);
-}`
-
-export const world = `#version 300 es
-${common}
-${project}
-layout(location=0) in vec4 seed;
-uniform int layer;
-const float tau=6.2831853;
-void main(){
-  float u=seed.x,v=seed.y,r=seed.z,q=seed.w;
-  float size=1.5;
-  float spark=pow(q,16.);
-  vec3 p;
-  if(layer==0){
-    // Undulating shoals of copper and turquoise sand.
-    float x=10.*(u-.5);
-    float z=7.*(v-.5);
-    float t=time*.26;
-    float w=x*.96+sin(z*1.45+t)*.53;
-    float wave=sin(3.*w+t)+.56*sin(4.2*z+1.6*w-t)+.27*sin(w*7.-z*4.+t);
-    float h=-1.03+wave*.14+.027*sin(12.*w+4.*z+t)+.044*noise(vec2(x,z)*7.);
-    p=vec3(x,h+.07*pow(r,5.),z);
-    float crest=smoothstep(.06,1.7,wave);
-    tint=mix(vec3(.036,.22,.28),vec3(.79,.31,.103),smoothstep(.25,.9,noise(vec2(x*.73,z*.63))));
-    tint=mix(tint,vec3(1.,.68,.37),crest*crest);
-    tint*=(.11+crest*.88)*(.42+r+spark*3.)*(1.-smoothstep(2.1,4.,length(p.xz)));
-    size=1.+spark*2.3+r;
-  }else if(layer==1){
-    // Split streams that share the sweeping rhythm of the tail.
-    float band=floor(v*11.);
-    float k=fract(v*11.)-.5;
-    float a=band*2.4;
-    u=fract(u+flow*.042*(1.+.12*sin(a)+.036*r));
-    float x=1.12-u*5.;
-    float wave=time*.63+x*1.78+sin(a)*1.9;
-    float width=.11+.31*u+.093*cos(wave*2.+a);
-    float fluff=(r-.5)*(.17+pow(q,5.)*.85);
-    float y=.14*x+(.135+.24*u)*sin(wave)+width*(k+fluff)+.06*sin(7.*k+a+x*1.5+time*.48)+.29*cos(a)-.135;
-    float z=-.5+.46*sin(a)+.28*sin(wave*.7)+fluff;
-    p=vec3(x,y,z);
-    p.y+=.053*sin(4.*x+2.*z+time*.61+a)+.022*sin(9.*x+time+a+2.*k);
-    tint=mix(vec3(.9,.14,.055),vec3(1.,.58,.205),.5+.5*cos(a));
-    if(band==4.||band==7.||band==9.) tint=vec3(.07,.47,.58);
-    float brightness=.18+1.4*pow(1.-2.*abs(k),6.)+spark;
-    tint*=brightness*(.26+r)*smoothstep(.14,.46,u)*(1.-smoothstep(.71,1.,u));
-    size=1.09+1.04*r+1.7*spark;
-  }else{
-    float a=tau*u, y=2.*v-1.;
-    p=vec3(sqrt(1.-y*y)*cos(a),y,sqrt(1.-y*y)*sin(a))*(1.48+7.2*r);
-    p.x+=.34*wind*sin(p.z+time*.25);
-    p.y+=.15*sin(p.x+time*.32);
-    float shimmer=.78+.22*sin(time*1.72+v*133.);
-    tint=mix(vec3(.16,.45,.62),vec3(1.,.61,.27),hash(seed.zx));
-    tint*=shimmer*(.24+.7*q+spark);
-    size=1.+q+spark*2.9;
-  }
-  grain(camera(p),size,1.);
-}`
-
-// The planet, its satellites, and every orbit consist of individual grains.
-export const orrery = `#version 300 es
-${common}
-${project}
-${windField}
-layout(location=0) in vec4 seed;
-void main(){
-  float a=6.2831853*seed.x, y=2.*seed.y-1., q=seed.z, r=seed.w;
-  vec3 center=vec3(1.12,1.135,-1.75);
-  vec2 radial=vec2(cos(a),sin(a));
-  vec3 gold=vec3(1.,.59,.215);
-  vec3 surface,pos,n;
-  float size,density;
-  float flicker=.6+.4*sin(20.*r+time*1.5);
-  if(gl_VertexID<82000){
-    int body=gl_VertexID<76500?0:(gl_VertexID<80500?1:2);
-    float radius=.38;
-    if(body!=0){
-      float t=body==1?time*.062+2.7:time*-.047-.67;
-      center.xy+=vec2(cos(t),sin(t))*(body==1?.564:.876);
-      radius=body==1?.063:.028;
-    }
-    float h=sqrt(max(0.,1.-y*y));
-    n=vec3(h*radial.x,y,h*radial.y);
-    vec3 local=n;
-    n.xz=rot(.042*time)*n.xz;
-    float band=noise(vec2(y*10.+local.x*1.7,local.z*2.));
-    float shed=pow(q,22.)*(.05+.24*band);
-    surface=center+n*radius;
-    pos=center+n*radius*(1.+.021*(r-.5)+shed);
-    pos.x-=wind*shed*radius;
-    float light=max(0.,dot(n,normalize(vec3(.84,.61,-.49))));
-    float rim=pow(1.-abs(dot(n,normalize(eye-pos))),3.);
-    vec3 metal=mix(vec3(.052,.19,.25),gold,smoothstep(.03,.49,light+.19*band));
-    tint=metal*(.058+light*1.35+rim*(.085+1.1*light))*(.3+1.45*r)*(.35+band);
-    tint+=vec3(1.,.76,.39)*pow(r,18.)*flicker*(.07+light);
-    size=(1.3+q*1.4)*(body==0?1.:.74);
-    density=.83*(1.-smoothstep(.005,.024,shed));
-  }else{
-    float radius=q<.25?.564:q<.67?.876:q<.83?.91:1.16;
-    if(q>.94){
-      float tick=floor(240.*seed.x);
-      float angle=tick*6.2831853/240.;
-      radial=vec2(cos(angle),sin(angle));
-      radius=.876+seed.y*(mod(tick,10.)<.5?.036:.014);
-    }
-    n=vec3(radial,0.);
-    pos=center+n*(radius+(r-.5)*.009);
-    pos.z+=y*.006;
-    surface=pos;
-    size=1.15+r;
-    density=0.;
-    tint=gold*(.17+.46*r*r)*(.59+.41*sin(a*3.-time*.18))*(.64+flicker);
-  }
-  vec3 rel=pos-center;
-  float start=clamp(.57+.19*rel.x*clamp(wind*4.,-1.,1.)+.26*fracture(rel)+.065*(q-.5),.24,.79);
-  float age=erode(pos,rel,n,start,vec3(q,r,seed.x));
-  float lift=smoothstep(.0,.054,age);
-  tint+=gold*(.05+.51*pow(r,4.))*lift;
-  tint*=1.-smoothstep(.06,.21,age);
-  particle(surface,pos,vec3(.008,.019,.028)+tint*.084,density*(1.-smoothstep(.0,.04,age)),size,1.);
+  particle(surface,pos,base,density,.89+seed*uMaterial.sizeVariation+glint*.83+airborne*.47,1.06+drift*.47);
 }`
 
 // Inverse of the perspective depth mapping used by project().

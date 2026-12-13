@@ -1,18 +1,14 @@
 import * as shaders from "./shaders.js"
-import { sculpt } from "./whale.js"
+import { materialBinder } from "./material.js"
+import { rotationMatrix } from "./particles.js"
 
 export const lens = 1.57
 export function cameraDistance(zoom, width, height) {
   return 3.36 * zoom * Math.max(1, (1.36 * height) / width)
 }
-export function renderer(canvas) {
+export function renderer(canvas, objects = []) {
   const gl = canvas.getContext("webgl2", { antialias: false, alpha: false, depth: false })
   if (!gl) throw Error("WebGL 2 is unavailable. Enable hardware acceleration and reload.")
-  let seed = 225
-  function random() {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
-    return seed / 4294967296
-  }
   function program(vertex, fragment) {
     const id = gl.createProgram()
     for (const [type, src] of [
@@ -22,13 +18,21 @@ export function renderer(canvas) {
       const shader = gl.createShader(type)
       gl.shaderSource(shader, src)
       gl.compileShader(shader)
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
-        throw Error(gl.getShaderInfoLog(shader))
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+        const message = gl.getShaderInfoLog(shader)
+        gl.deleteShader(shader)
+        gl.deleteProgram(id)
+        throw Error(message)
+      }
       gl.attachShader(id, shader)
       gl.deleteShader(shader)
     }
     gl.linkProgram(id)
-    if (!gl.getProgramParameter(id, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(id))
+    if (!gl.getProgramParameter(id, gl.LINK_STATUS)) {
+      const message = gl.getProgramInfoLog(id)
+      gl.deleteProgram(id)
+      throw Error(message)
+    }
     const uniforms = {}
     for (let i = 0; i < gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS); i++) {
       const key = gl.getActiveUniform(id, i).name
@@ -41,13 +45,11 @@ export function renderer(canvas) {
     diffuse = pass(shaders.diffuse),
     film = pass(shaders.film),
     sampleDepth = pass(shaders.sampleDepth)
-  const planet = program(shaders.orrery, shaders.grainFragment)
-  const grains = program(shaders.whaleVertex, shaders.grainFragment)
-  const world = program(shaders.world, shaders.grainFragment)
   function buffer(data, sizes) {
     const vao = gl.createVertexArray()
     gl.bindVertexArray(vao)
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer())
+    const vbo = gl.createBuffer()
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo)
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW)
     const stride = sizes.reduce((a, b) => a + b)
     let offset = 0
@@ -56,11 +58,41 @@ export function renderer(canvas) {
       gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride * 4, offset * 4)
       offset += n
     })
-    return { vao, count: data.length / stride }
+    return { vao, vbo }
   }
-  const sand = buffer(sculpt(random), [3, 2, 3, 1, 1])
-  const cloud = buffer(Float32Array.from({ length: 350000 * 4 }, random), [4])
-  gl.bindVertexArray(null)
+  const programs = new Map()
+  const buffers = new Map()
+  let draws = []
+  function prepare(object) {
+    const { vertex, geometry } = object
+    if (!programs.has(vertex)) {
+      const p = program(vertex, shaders.grainFragment)
+      p.bindMaterial = materialBinder(gl, p)
+      programs.set(vertex, p)
+    }
+    if (!buffers.has(geometry)) buffers.set(geometry, buffer(geometry.data, geometry.sizes))
+    return { object, shader: programs.get(vertex), vao: buffers.get(geometry).vao }
+  }
+  // Reconcile only when membership or geometry changes. A material or
+  // transform edit is read directly by the next render, with no new uploads.
+  function setObjects(next) {
+    draws = next.map(prepare)
+    gl.bindVertexArray(null)
+    const geometries = new Set(next.map((object) => object.geometry))
+    const vertices = new Set(next.map((object) => object.vertex))
+    for (const [geometry, { vao, vbo }] of buffers) {
+      if (geometries.has(geometry)) continue
+      gl.deleteVertexArray(vao)
+      gl.deleteBuffer(vbo)
+      buffers.delete(geometry)
+    }
+    for (const [vertex, shader] of programs) {
+      if (vertices.has(vertex)) continue
+      gl.deleteProgram(shader.id)
+      programs.delete(vertex)
+    }
+  }
+  setObjects(objects)
   function target(divisor) {
     return { fbo: gl.createFramebuffer(), tex: gl.createTexture(), divisor }
   }
@@ -123,7 +155,7 @@ export function renderer(canvas) {
     gl.uniform2f(diffuse.stepUV, x / dest.w, y / dest.h)
     screen()
   }
-  function camera({ yaw, pitch, zoom, target }) {
+  function camera({ yaw = 0, pitch = 0, zoom = 1, target = [0, 0, 0] }) {
     const cy = Math.cos(yaw),
       sy = Math.sin(yaw),
       cp = Math.cos(pitch),
@@ -159,7 +191,19 @@ export function renderer(canvas) {
     return samples[Math.floor(samples.length / 2)] ?? 60
   }
   function render(
-    { yaw, pitch, zoom, scatter, wind, flow, time, target, brush, focus, aperture },
+    {
+      yaw,
+      pitch,
+      zoom,
+      scatter = 0,
+      wind = 1,
+      flow = 0,
+      time = 0,
+      target,
+      brush = [0, 0, 0],
+      focus,
+      aperture = 5.6,
+    } = {},
     pick,
   ) {
     const { matrix, distance, eye } = camera({ yaw, pitch, zoom, target })
@@ -170,13 +214,12 @@ export function renderer(canvas) {
       gl.uniform2f(p.res, width, height)
       gl.uniform1f(p.time, time)
       gl.uniform1f(p.flow, flow)
-      gl.uniform1f(p.focus, focus)
+      gl.uniform1f(p.focus, focus ?? distance - 0.16)
       gl.uniform1f(p.aperture, aperture)
       gl.uniform1i(p.picking, !!pick)
       gl.uniform1f(p.exposure, Math.min(1, Math.max(0.28, 4.3 / (distance - 0.16))))
       gl.uniform1f(p.wind, wind)
       gl.uniform1f(p.lens, lens)
-      gl.uniform1f(p.scatter, scatter)
       gl.uniform3fv(p.brush, brush)
     }
     bind(scene)
@@ -190,33 +233,34 @@ export function renderer(canvas) {
     }
     gl.clear(gl.DEPTH_BUFFER_BIT)
     gl.enable(gl.DEPTH_TEST)
-    // The same grains cast tiny shadows and contribute glints. Once
-    // airborne, a grain stops occluding the light behind its trail.
-    function subjects(cores) {
-      if (scatter >= 1) return
-      use(planet)
-      gl.uniform1i(planet.core, cores)
-      gl.bindVertexArray(cloud.vao)
-      gl.drawArrays(gl.POINTS, 0, 98000)
-      use(grains)
-      gl.uniform1i(grains.core, cores)
-      gl.bindVertexArray(sand.vao)
-      gl.drawArrays(gl.POINTS, 0, sand.count)
+    // Finish every packed surface before any additive glints. Picking uses
+    // the same transforms and materials, with the depth bias disabled.
+    function drawParticles(core) {
+      for (const { object, shader, vao } of draws) {
+        const { material } = object
+        if (!object.visible || !material.opacity || !material.size) continue
+        if ((core && !object.packed) || (object.erodes && scatter >= 1)) continue
+        use(shader)
+        gl.uniform1i(shader.core, core)
+        gl.uniform1i(shader.layer, object.layer)
+        gl.uniform1f(shader.scatter, object.erodes ? scatter : 0)
+        gl.uniform1f(shader.shedding, object.shedding)
+        gl.uniform3fv(shader.objectPosition, object.position)
+        gl.uniformMatrix3fv(shader.objectRotation, false, rotationMatrix(object.rotation))
+        gl.uniform1f(shader.objectScale, object.scale)
+        shader.bindMaterial(material)
+        gl.bindVertexArray(vao)
+        gl.drawArrays(gl.POINTS, 0, object.count)
+      }
     }
     if (!pick) {
       gl.enable(gl.BLEND)
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA)
-      subjects(true)
+      drawParticles(true)
       gl.depthMask(false)
       gl.blendFunc(gl.ONE, gl.ONE)
     }
-    subjects(false)
-    use(world)
-    gl.bindVertexArray(cloud.vao)
-    ;[350000, 151000, 39000].forEach((count, i) => {
-      gl.uniform1i(world.layer, i)
-      gl.drawArrays(gl.POINTS, 0, count)
-    })
+    drawParticles(false)
     gl.disable(gl.DEPTH_TEST)
     gl.disable(gl.BLEND)
     gl.depthMask(true)
@@ -251,5 +295,14 @@ export function renderer(canvas) {
       y = (0.5 - v) / lens
     return eye.map((p, i) => p + d * (x * matrix[i] + y * matrix[i + 3] - matrix[i + 6]))
   }
-  return { resize, render, focusAt, focusDistance }
+  function dispose() {
+    setObjects([])
+    for (const p of [sky, diffuse, film, sampleDepth]) gl.deleteProgram(p.id)
+    for (const entry of [scene, half, soft, quarter, haze]) {
+      gl.deleteFramebuffer(entry.fbo)
+      gl.deleteTexture(entry.tex)
+    }
+    gl.deleteTexture(depth.tex)
+  }
+  return { setObjects, resize, render, focusAt, focusDistance, dispose }
 }

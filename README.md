@@ -45,10 +45,61 @@ A click or tap selects a position in the 3D scene. The camera keeps that positio
 
 Edit the files in [src](src) and run `bun build.js` from the project root to regenerate the standalone page. No package installation is required.
 
-- [whale.js](src/whale.js) samples parametric surfaces to position and light individual grains.
-- [shaders.js](src/shaders.js) animates the whale, sand currents, and orbital bodies. A noise field determines when each grain breaks free and follows a curling path downwind. Depth-dependent point sprites and bloom give the grains a photographic appearance.
-- [renderer.js](src/renderer.js) draws the dense cores of packed grains into the depth buffer before adding their glints and airborne trails.
-- [main.js](src/main.js) handles gestures, settings, and simulation time. [sound.js](src/sound.js) generates audio on demand.
+Run `bun test` to check geometry sampling, materials, transforms and the scene layout.
+
+## Particle objects
+
+[scene.js](src/scene.js) assembles the five objects in draw order. [whale.js](src/whale.js) defines the whale's surface and swimming motion. [environment.js](src/environment.js) generates the planet, sand, streams and dust from a shared seed buffer. The renderer has no built-in list of subjects.
+
+To try a different scene, replace the `createObjects` import in [main.js](src/main.js) with `import { rings as createObjects } from "../examples/rings.js"` and run `bun build.js`. The [rings example](examples/rings.js) uses one geometry buffer and two independent materials.
+
+For a standalone scene, give [renderer.js](src/renderer.js) a canvas and an array of objects. This example assumes the module is in the project root.
+
+```js
+import { renderer } from "./src/renderer.js"
+import { particleObject, surfaceGeometry } from "./src/particles.js"
+import { particleMaterial } from "./src/material.js"
+
+const geometry = surfaceGeometry([{
+  count: 80000,
+  sample(u, v) {
+    const angle = 2 * Math.PI * u
+    const z = 2 * v - 1
+    const radius = Math.sqrt(1 - z * z)
+    return [radius * Math.cos(angle), radius * Math.sin(angle), z]
+  },
+}])
+const pearl = particleObject({
+  geometry,
+  scale: 0.65,
+  material: particleMaterial({ lightColor: [0.6, 0.9, 1], shininess: 32 }),
+})
+const scene = renderer(document.querySelector("canvas"), [pearl])
+scene.resize(960, 640)
+scene.render()
+```
+
+- `patch.sample(u, v)` returns `[x, y, z, highlight = 0, brightness = 1]` for parameters in `[0, 1]`. [particles.js](src/particles.js) derives normals from tangents. Set `patch.flip` to reverse them, `patch.mapU` to redistribute samples or `patch.weight` to supply an animation weight.
+- `object.geometry.data` stores ten floats per surface grain in shader input order, `point.xyz`, `pattern.xy`, `normal.xyz`, `seed` and `weight`. The procedural alternative `seedGeometry(count)` stores only `seed.xyzw` and requires a compatible `object.vertex` shader. `object.count` selects a prefix of the buffer.
+- `object.position`, `object.rotation` (XYZ radians), `object.scale` (positive, uniform), `object.visible` and `object.material` are read on each draw. Reuse a geometry or material by passing the same instance. Use `particleMaterial({ ...pearl.material, sparkle: 0 })` for an independent copy.
+- `object.packed` enables the depth-writing core pass. `object.erodes` follows `state.scatter`. `object.shedding` controls spontaneous surface drift. For custom motion, pass `surfaceVertex(motion)` from [shaders.js](src/shaders.js) as `object.vertex`. The whale's `swim` function shows the local-space deformation hook.
+- Call `scene.render(state)` after edits or once per animation frame. `state.time` is in seconds and `state.scatter` runs from 0 to 1. Use `scene.setObjects(next)` when changing membership, draw order, geometry or vertex shaders. Geometry is uploaded once per instance. Replace the geometry instance to upload new points. Call `scene.dispose()` when finished.
+
+### Particle materials
+
+[material.js](src/material.js) defines the defaults and generates the GLSL uniform layout. Each `object.material` field maps to the corresponding `uMaterial` field. RGB triples are nonnegative shader values before exposure, bloom and tone mapping. The GPU derives each grain's final `tint` from these values, its attributes and the current frame.
+
+| Material fields on a sampled surface | Effect |
+| --- | --- |
+| `material.color`, `material.size`, `material.opacity`, `material.emission`, `material.falloff` | Overall RGB multiplier, disc size, opacity from 0 to 1, additive glow intensity and radial glow falloff |
+| `material.baseColor`, `material.undersideColor`, `material.lightColor`, `material.highlightColor` | Surface palette, blended by orientation, light and surface markings |
+| `material.ambient`, `material.diffuse`, `material.rim` | Ambient, directional and edge lighting |
+| `material.reflectivity`, `material.shininess` | Specular strength and positive exponent. Larger exponents make tighter highlights. Reflections are simulated. |
+| `material.sparkle`, `material.sparkleColor`, `material.sparkleSpeed`, `material.sparkleExponent` | Glint strength, tint, speed and rarity. Higher positive exponents favor fewer bright grains. |
+| `material.grainVariation`, `material.sizeVariation` | Random brightness variation from 0 to 1 and random size increase |
+| `material.dustColor`, `material.dustLightColor` | Dispersal palette |
+
+All built-in layers use the overall controls in the first row. Procedural shaders use their own lighting formulas and a subset of the other fields. See [scene.js](src/scene.js) for each layer's palette.
 
 The visual reference was [Imaginary Forces’ Foundation season 2 title sequence](https://imaginaryforces.com/project/foundation-season-2). All geometry, particles, and sound are generated locally.
 

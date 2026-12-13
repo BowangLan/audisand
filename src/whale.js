@@ -1,3 +1,5 @@
+import { surfaceGeometry } from "./particles.js"
+
 // Right-handed coordinates, rostrum at +X. Sample only individual grains.
 const { cos, sin, abs, pow, PI, exp } = Math
 const bell = (x) => exp(-x * x)
@@ -114,39 +116,37 @@ function dorsal(u, v) {
   ]
 }
 
-export function sculpt(random) {
-  const dust = []
-  function patch(fn, count, flip, flipperWeight = 0) {
-    function sample(out, u, v) {
-      const p = fn(u, v),
-        b = fn(u + 0.0001, v),
-        c = fn(u, v + 0.0001)
-      const dx = b[0] - p[0],
-        dy = b[1] - p[1],
-        dz = b[2] - p[2]
-      const ex = c[0] - p[0],
-        ey = c[1] - p[1],
-        ez = c[2] - p[2]
-      const nx = dy * ez - dz * ey,
-        ny = dz * ex - dx * ez,
-        nz = dx * ey - dy * ex
-      const length = (flip ? -1 : 1) / Math.max(1e-14, Math.hypot(nx, ny, nz))
-      out.push(...p, nx * length, ny * length, nz * length, random(), flipperWeight)
-    }
-    for (let i = 0; i < count; i++) {
-      let u = random()
-      if (fn === torso && random() < 0.45) u *= 0.62
-      // The dorsal fin tapers as (1-u)^1.3. Sample in proportion to
-      // its width to avoid gaps at the base and a clump at the tip.
-      if (fn === dorsal) u = 1 - (1 - u) ** (1 / 2.3)
-      sample(dust, u, random())
-    }
-  }
-  patch(torso, 250000, false)
+export function whaleGeometry(random) {
+  const patches = [
+    { sample: torso, count: 250000, mapU: (u, rng) => (rng() < 0.45 ? u * 0.62 : u) },
+  ]
   for (const s of [-1, 1]) {
-    patch(flipper(s), 21000, s > 0, 1)
-    patch(fluke(s), 15300, s > 0)
+    patches.push({ sample: flipper(s), count: 21000, flip: s > 0, weight: 1 })
+    patches.push({ sample: fluke(s), count: 15300, flip: s > 0 })
   }
-  patch(dorsal, 8500, false)
-  return new Float32Array(dust)
+  // Sample in proportion to the dorsal fin's width.
+  patches.push({ sample: dorsal, count: 8500, mapU: (u) => 1 - (1 - u) ** (1 / 2.3) })
+  return surfaceGeometry(patches, random)
 }
+
+export const swim = `
+vec3 orient(vec3 p,float pose){
+  p.xy=rot(.245+.045*sin(pose*.32))*p.xy;
+  p.xz=rot(.18+.085*sin(pose*.24))*p.xz;
+  return p;
+}
+void deform(inout vec3 p,inout vec3 n,float pose,inout float phase,inout float wake){
+  phase=pose*1.03+2.55*p.x;
+  float tail=smoothstep(.0,1.35,-p.x);
+  float flap=.33*sin(pose*.76)*weight;
+  vec2 shoulder=vec2(-.068,sign(p.z)*.215);
+  p.yz=rot(flap*sign(p.z))*(p.yz-shoulder)+shoulder;
+  n.yz=rot(flap*sign(p.z))*n.yz;
+  p.y+=tail*.19*sin(phase)+.032*sin(pose*.61);
+  n.xy=rot(tail*(.41*cos(phase)-.18*sin(phase)))*n.xy;
+  p.z+=tail*.103*sin(phase*.65);
+  wake=.22*tail;
+  p=orient(p,pose);
+  n=orient(n,pose);
+}
+`
