@@ -234,19 +234,23 @@ vec3 destination(float r,float q){
 }
 `
 
-// Palette follows the shape of the packed sand. Individual facets can still
-// catch the light in the darker bands and along the receding edge.
+// Keep the packed center dark. Grazing light picks out the silhouette
+// and the raised markings, leaving the underside to reflect cool light.
 const whalePigment = `
 vec3 pigment(vec3 n, float key, float edge){
-  float vein=noise(point.xy*vec2(5.4,26.)+point.z*7.+sin(point.x*8.)*.8);
-  float cool=smoothstep(.04,.66,-section.z+.17*(vein-.5));
-  vec3 warm=mix(uMaterial.baseColor,uMaterial.lightColor,.24+.72*key);
-  vec3 hue=mix(warm,uMaterial.undersideColor,cool);
-  float glow=.25*pattern.x+.34*edge+.20*key;
+  float field=noise(point.xy*5.+point.z*3.+vec2(time*.13,0.));
+  float vein=noise(vec2(point.x*6.,point.y*30.+point.z*16.+field*3.));
+  float cool=smoothstep(.05,.48,-n.y+.19*field);
+  vec3 shade=mix(uMaterial.baseColor,uMaterial.undersideColor,cool);
+  vec3 hue=mix(shade,uMaterial.lightColor,smoothstep(.12,.83,key));
+  // The broad reflection follows the swimming surface beneath the glints.
+  vec3 V=normalize(eye-worldPoint(position));
+  float shine=pow(max(dot(n,normalize(V+sun)),0.),13.);
+  float glow=shine+.48*edge+.31*pattern.x;
   hue=mix(hue,uMaterial.highlightColor,clamp(glow,0.,1.));
-  float fill=cool*(.06+.30*max(0.,-n.y));
-  float light=uMaterial.ambient+uMaterial.diffuse*key+fill+.2*edge+.255*pattern.x;
-  return hue*light*pattern.y*(.78+.36*vein);
+  float light=uMaterial.ambient+uMaterial.diffuse*key*key+.38*shine
+             +edge*(.83+2.65*edge)+.36*pattern.x;
+  return hue*light*pattern.y*(.45+.55*vein);
 }
 `
 

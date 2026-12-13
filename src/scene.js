@@ -13,11 +13,16 @@ export function audisand() {
     ...swimmingWhale,
     shedding: 1,
     material: particleMaterial({
-      baseColor: oklch(0.575, 0.166, 46),
-      ambient: 0.192,
+      baseColor: oklch(0.45, 0.155, 37),
+      undersideColor: oklch(0.68, 0.12, 211),
+      lightColor: oklch(0.77, 0.17, 59),
+      highlightColor: oklch(0.915, 0.09, 82),
+      sparkleColor: oklch(0.65, 0.177, 49),
+      dustColor: oklch(0.62, 0.216, 36),
+      dustLightColor: oklch(0.855, 0.13, 75),
+      diffuse: 0.46,
       shininess: 42,
       sparkleExponent: 22,
-      sparkleColor: oklch(0.88, 0.15, 88),
     }),
   })
 
@@ -29,9 +34,9 @@ export function audisand() {
     count: 98000,
     position: [1.12, 1.135, -1.75],
     material: particleMaterial({
-      baseColor: oklch(0.305, 0.069, 246),
-      lightColor: oklch(0.77, 0.18, 62),
-      sparkleColor: oklch(0.85, 0.16, 82),
+      baseColor: oklch(0.295, 0.054, 230),
+      lightColor: oklch(0.77, 0.17, 58),
+      sparkleColor: oklch(0.85, 0.14, 76),
       sparkleExponent: 18,
     }),
   })
@@ -48,18 +53,18 @@ export function audisand() {
     })
   }
   const floor = environment(0, 350000, {
-    baseColor: oklch(0.36, 0.075, 223),
-    lightColor: oklch(0.63, 0.195, 40),
-    highlightColor: oklch(0.82, 0.166, 73),
+    baseColor: oklch(0.32, 0.06, 225),
+    lightColor: oklch(0.585, 0.185, 41),
+    highlightColor: oklch(0.815, 0.145, 63),
   })
   const streams = environment(1, 151000, {
-    baseColor: oklch(0.62, 0.246, 28),
-    lightColor: oklch(0.775, 0.176, 63),
-    highlightColor: oklch(0.605, 0.116, 215),
+    baseColor: oklch(0.595, 0.24, 30),
+    lightColor: oklch(0.765, 0.17, 57),
+    highlightColor: oklch(0.535, 0.105, 223),
   })
   const dust = environment(2, 39000, {
-    baseColor: oklch(0.56, 0.136, 243),
-    lightColor: oklch(0.78, 0.173, 64),
+    baseColor: oklch(0.53, 0.112, 239),
+    lightColor: oklch(0.78, 0.16, 58),
   })
   return [planet, whale, floor, streams, dust]
 }

@@ -301,7 +301,7 @@ ${common}
 in vec2 uv;
 uniform int skyStyle;
 out vec4 color;
-// Keep the sky floor neutral. Mist, shafts and halos supply the color.
+// Neutral base for the gallery skies. Whale has its own blue-black base.
 const vec3 night=${glslOklch(0.08, 0, 0)};
 float mist(vec2 p){
   float sum=0., amp=.5;
@@ -367,15 +367,16 @@ void main(){
     color=vec4(night+colorB*n*air+colorA*glow*(.44+1.85*air),0.);
     return;
   }
-  vec3 col=mix(night,${glslOklch(0.285, 0.054, 220)},pow(n,1.7));
-  col+=${glslOklch(0.255, 0.046, 215)}*air*exp(-6.*abs(ray.y+.07+n*.18));
+  // Whale: blue-black sky, cool mist and a copper sun.
+  vec3 col=mix(${glslOklch(0.105, 0.022, 269)},${glslOklch(0.25, 0.045, 219)},pow(n,1.7));
+  col+=${glslOklch(0.226, 0.038, 219)}*air*exp(-6.*abs(ray.y+.07+n*.18));
   vec3 light=normalize(vec3(.54,.47,-.89));
   float d=length(ray-light);
   float beam=mist(vec2((ray.x-ray.y*.81)*16.+time*.025,ray.y*1.8));
-  col+=${glslOklch(0.76, 0.18, 60)}*exp(-4.*d)*(.21+.88*air+.9*beam);
-  col+=${glslOklch(0.895, 0.137, 89)}*exp(-12.*d);
-  col+=${glslOklch(0.37, 0.141, 31)}*pow(max(0.,dot(ray,normalize(vec3(-.9,-.1,-.55)))),5.)*n;
-  col+=${glslOklch(0.305, 0.058, 223)}*pow(max(0.,dot(ray,normalize(vec3(.55,.45,.72)))),4.)*air;
+  col+=${glslOklch(0.75, 0.157, 58)}*exp(-4.*d)*(.21+.88*air+.9*beam);
+  col+=${glslOklch(0.895, 0.1, 79)}*exp(-12.*d);
+  col+=${glslOklch(0.345, 0.115, 33)}*pow(max(0.,dot(ray,normalize(vec3(-.9,-.1,-.55)))),5.)*n;
+  col+=${glslOklch(0.27, 0.034, 224)}*pow(max(0.,dot(ray,normalize(vec3(.55,.45,.72)))),4.)*air;
   col*=1.-.86*smoothstep(.06,.7,-ray.y);
   color=vec4(col,0.);
 }`;
@@ -1992,15 +1993,19 @@ vec3 destination(float r,float q){
 `;
   var whalePigment = `
 vec3 pigment(vec3 n, float key, float edge){
-  float vein=noise(point.xy*vec2(5.4,26.)+point.z*7.+sin(point.x*8.)*.8);
-  float cool=smoothstep(.04,.66,-section.z+.17*(vein-.5));
-  vec3 warm=mix(uMaterial.baseColor,uMaterial.lightColor,.24+.72*key);
-  vec3 hue=mix(warm,uMaterial.undersideColor,cool);
-  float glow=.25*pattern.x+.34*edge+.20*key;
+  float field=noise(point.xy*5.+point.z*3.+vec2(time*.13,0.));
+  float vein=noise(vec2(point.x*6.,point.y*30.+point.z*16.+field*3.));
+  float cool=smoothstep(.05,.48,-n.y+.19*field);
+  vec3 shade=mix(uMaterial.baseColor,uMaterial.undersideColor,cool);
+  vec3 hue=mix(shade,uMaterial.lightColor,smoothstep(.12,.83,key));
+  // The broad reflection follows the swimming surface beneath the glints.
+  vec3 V=normalize(eye-worldPoint(position));
+  float shine=pow(max(dot(n,normalize(V+sun)),0.),13.);
+  float glow=shine+.48*edge+.31*pattern.x;
   hue=mix(hue,uMaterial.highlightColor,clamp(glow,0.,1.));
-  float fill=cool*(.06+.30*max(0.,-n.y));
-  float light=uMaterial.ambient+uMaterial.diffuse*key+fill+.2*edge+.255*pattern.x;
-  return hue*light*pattern.y*(.78+.36*vein);
+  float light=uMaterial.ambient+uMaterial.diffuse*key*key+.38*shine
+             +edge*(.83+2.65*edge)+.36*pattern.x;
+  return hue*light*pattern.y*(.45+.55*vein);
 }
 `;
   var swimmingWhale = volumeShaders(whaleMotion, whalePigment);
@@ -2300,11 +2305,16 @@ void main(){
       ...swimmingWhale,
       shedding: 1,
       material: particleMaterial({
-        baseColor: oklch(0.575, 0.166, 46),
-        ambient: 0.192,
+        baseColor: oklch(0.45, 0.155, 37),
+        undersideColor: oklch(0.68, 0.12, 211),
+        lightColor: oklch(0.77, 0.17, 59),
+        highlightColor: oklch(0.915, 0.09, 82),
+        sparkleColor: oklch(0.65, 0.177, 49),
+        dustColor: oklch(0.62, 0.216, 36),
+        dustLightColor: oklch(0.855, 0.13, 75),
+        diffuse: 0.46,
         shininess: 42,
-        sparkleExponent: 22,
-        sparkleColor: oklch(0.88, 0.15, 88)
+        sparkleExponent: 22
       })
     });
     const cloud = seedGeometry(350000, random);
@@ -2314,9 +2324,9 @@ void main(){
       count: 98000,
       position: [1.12, 1.135, -1.75],
       material: particleMaterial({
-        baseColor: oklch(0.305, 0.069, 246),
-        lightColor: oklch(0.77, 0.18, 62),
-        sparkleColor: oklch(0.85, 0.16, 82),
+        baseColor: oklch(0.295, 0.054, 230),
+        lightColor: oklch(0.77, 0.17, 58),
+        sparkleColor: oklch(0.85, 0.14, 76),
         sparkleExponent: 18
       })
     });
@@ -2332,18 +2342,18 @@ void main(){
       });
     }
     const floor = environment(0, 350000, {
-      baseColor: oklch(0.36, 0.075, 223),
-      lightColor: oklch(0.63, 0.195, 40),
-      highlightColor: oklch(0.82, 0.166, 73)
+      baseColor: oklch(0.32, 0.06, 225),
+      lightColor: oklch(0.585, 0.185, 41),
+      highlightColor: oklch(0.815, 0.145, 63)
     });
     const streams = environment(1, 151000, {
-      baseColor: oklch(0.62, 0.246, 28),
-      lightColor: oklch(0.775, 0.176, 63),
-      highlightColor: oklch(0.605, 0.116, 215)
+      baseColor: oklch(0.595, 0.24, 30),
+      lightColor: oklch(0.765, 0.17, 57),
+      highlightColor: oklch(0.535, 0.105, 223)
     });
     const dust = environment(2, 39000, {
-      baseColor: oklch(0.56, 0.136, 243),
-      lightColor: oklch(0.78, 0.173, 64)
+      baseColor: oklch(0.53, 0.112, 239),
+      lightColor: oklch(0.78, 0.16, 58)
     });
     return [planet, whale, floor, streams, dust];
   }

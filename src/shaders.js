@@ -47,7 +47,7 @@ ${common}
 in vec2 uv;
 uniform int skyStyle;
 out vec4 color;
-// Keep the sky floor neutral. Mist, shafts and halos supply the color.
+// Neutral base for the gallery skies. Whale has its own blue-black base.
 const vec3 night=${glslOklch(0.08, 0, 0)};
 float mist(vec2 p){
   float sum=0., amp=.5;
@@ -113,15 +113,16 @@ void main(){
     color=vec4(night+colorB*n*air+colorA*glow*(.44+1.85*air),0.);
     return;
   }
-  vec3 col=mix(night,${glslOklch(0.285, 0.054, 220)},pow(n,1.7));
-  col+=${glslOklch(0.255, 0.046, 215)}*air*exp(-6.*abs(ray.y+.07+n*.18));
+  // Whale: blue-black sky, cool mist and a copper sun.
+  vec3 col=mix(${glslOklch(0.105, 0.022, 269)},${glslOklch(0.25, 0.045, 219)},pow(n,1.7));
+  col+=${glslOklch(0.226, 0.038, 219)}*air*exp(-6.*abs(ray.y+.07+n*.18));
   vec3 light=normalize(vec3(.54,.47,-.89));
   float d=length(ray-light);
   float beam=mist(vec2((ray.x-ray.y*.81)*16.+time*.025,ray.y*1.8));
-  col+=${glslOklch(0.76, 0.18, 60)}*exp(-4.*d)*(.21+.88*air+.9*beam);
-  col+=${glslOklch(0.895, 0.137, 89)}*exp(-12.*d);
-  col+=${glslOklch(0.37, 0.141, 31)}*pow(max(0.,dot(ray,normalize(vec3(-.9,-.1,-.55)))),5.)*n;
-  col+=${glslOklch(0.305, 0.058, 223)}*pow(max(0.,dot(ray,normalize(vec3(.55,.45,.72)))),4.)*air;
+  col+=${glslOklch(0.75, 0.157, 58)}*exp(-4.*d)*(.21+.88*air+.9*beam);
+  col+=${glslOklch(0.895, 0.1, 79)}*exp(-12.*d);
+  col+=${glslOklch(0.345, 0.115, 33)}*pow(max(0.,dot(ray,normalize(vec3(-.9,-.1,-.55)))),5.)*n;
+  col+=${glslOklch(0.27, 0.034, 224)}*pow(max(0.,dot(ray,normalize(vec3(.55,.45,.72)))),4.)*air;
   col*=1.-.86*smoothstep(.06,.7,-ray.y);
   color=vec4(col,0.);
 }`
