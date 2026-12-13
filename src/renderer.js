@@ -47,14 +47,23 @@ export function renderer(canvas, objects = []) {
     diffuse = pass(shaders.diffuse),
     film = pass(shaders.film),
     sampleDepth = pass(shaders.sampleDepth)
-  function buffer({ data, sizes, version }) {
+  function buffer({ data, sizes, version, lookup }) {
     const vao = gl.createVertexArray()
     gl.bindVertexArray(vao)
     const vbo = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo)
     gl.bufferData(gl.ARRAY_BUFFER, data, version == null ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW)
     bindGeometry(vbo, sizes)
-    return { vao, vbo, version }
+    // Optional static vec4 samples shared by every vertex of this geometry.
+    let table
+    if (lookup) {
+      table = { tex: gl.createTexture() }
+      gl.bindTexture(gl.TEXTURE_2D, table.tex)
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, lookup.length / 4, 1, 0, gl.RGBA, gl.FLOAT, lookup)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST)
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST)
+    }
+    return { vao, vbo, version, table }
   }
   function bindGeometry(vbo, sizes) {
     gl.bindBuffer(gl.ARRAY_BUFFER, vbo)
@@ -100,10 +109,11 @@ export function renderer(canvas, objects = []) {
     gl.bindVertexArray(null)
     const geometries = new Set(next.map((object) => object.geometry))
     const active = new Set(draws.map((draw) => draw.shader))
-    for (const [geometry, { vao, vbo }] of buffers) {
+    for (const [geometry, { vao, vbo, table }] of buffers) {
       if (geometries.has(geometry)) continue
       gl.deleteVertexArray(vao)
       gl.deleteBuffer(vbo)
+      if (table) gl.deleteTexture(table.tex)
       buffers.delete(geometry)
     }
     for (const [key, shader] of programs) {
@@ -293,6 +303,7 @@ export function renderer(canvas, objects = []) {
         gl.uniform1i(shader.layer, object.layer)
         gl.uniform1f(shader.scatter, object.erodes ? scatter : 0)
         shader.bindMaterial(material)
+        if (gpu.table) texture(shader.lookup, 0, gpu.table)
         gl.bindVertexArray(motion?.vao ?? gpu.vao)
         gl.drawArrays(gl.POINTS, 0, object.count)
       }

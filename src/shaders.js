@@ -96,7 +96,7 @@ void main(){
     float glow=.74*exp(-14.*length(ray-source));
     if(skyStyle==4){
       colorB=vec3(.148,.005,.024);
-      glow*=.53;
+      glow*=.16;
     }else if(skyStyle==5){
       colorA=vec3(1.,.43,.28);
       colorB=vec3(.148,.012,.046);

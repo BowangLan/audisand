@@ -1,23 +1,43 @@
+import {
+  horizon,
+  isco,
+  jetBase,
+  jetTime,
+  jetTrajectory,
+  spin,
+  trajectory,
+  travelTime,
+} from "./accretion.js"
 import { common, project, windField } from "./shaders.js"
-import { particleObject, seedGeometry, seededRandom } from "./particles.js"
+import { particleObject, seedGeometry, seededRandom, surfaceGeometry } from "./particles.js"
 import { particleMaterial } from "./material.js"
-import { dust, sculpture, sphere } from "./sculpture.js"
+import { dust, sphere } from "./sculpture.js"
 
-const spiral = `#version 300 es
+const gravitationalRadius = 0.12
+const plasma = `#version 300 es
 ${common}
 ${project}
 ${windField}
 layout(location=0) in vec4 seed;
-void main(){
-  float r=.17+2.84*pow(seed.x,1.35);
-  float band=floor(seed.y*7.);
-  float fuzz=(fract(seed.y*7.)-.5)*(.58+.97*seed.w);
-  float a=band*.8976+3.12*log(r)+fuzz+time*.091/(r+.47);
-  float w=sin(8.*r+band+time*.18);
-  a+=.17*w+.1*sin(r*16.+fuzz*5.);
-  vec3 p=vec3(cos(a)*r,sin(a)*r,(seed.z-.5)*(.15+.32*r)*seed.w+.071*w);
-  p.yz=rot(-.61)*p.yz;
-  p.xy=rot(.27)*p.xy;
+uniform highp sampler2D lookup;
+const float tau=6.2831853;
+const float rg=${gravitationalRadius};
+const float horizon=${horizon};
+const float clockRate=8.;
+
+// Manual filtering works without floating-point texture extensions.
+vec4 samplePath(int i,float fraction){
+  return mix(texelFetch(lookup,ivec2(i,0),0),texelFetch(lookup,ivec2(i+1,0),0),fraction);
+}
+
+float doppler(vec3 velocity,vec3 pos){
+  vec3 sight=normalize(eye-worldPoint(pos));
+  return sqrt(max(0.,1.-dot(velocity,velocity)))/
+         max(.001,1.-dot(objectRotation*velocity,sight));
+}
+
+// Brush and wind are gallery effects applied after evaluating the flow.
+void drawPlasma(vec3 p,float size){
   vec3 pos=worldPoint(p);
   if(brush.z>0.){
     vec3 d=camera(pos);
@@ -25,33 +45,128 @@ void main(){
     float strength=brush.z*(1.-smoothstep(.0,.46,length(delta)));
     pos+=view*vec3(rot(strength)*delta*(2.1+seed.z),.26*seed.w)*strength;
   }
-  float start=.47+.13*p.x*sign(wind)+.18*fracture(p)+.09*(seed.z-.5);
-  float age=erode(pos,p,normalize(p),clamp(start,.01,.77),seed.yzw);
-  float ash=noise(p.xy*4.+seed.w*.51+time*.049);
-  vec3 hue=mix(uMaterial.baseColor,uMaterial.lightColor,exp(-2.24*(r-.17)));
-  if(band==3.||band==6.)hue=mix(hue,uMaterial.undersideColor,smoothstep(.38,.91,r)*ash);
-  float star=pow(seed.w,13.)*uMaterial.sparkle;
-  float glow=.32+.56*exp(-12.*(r-.17))+1.06*star;
-  tint=hue*glow*(.12+.91*ash)*(.31+seed.z)*(1.-smoothstep(1.53,2.93,r));
-  tint*=1.-smoothstep(.065,.23,age);
-  grain(camera(pos),1.38+1.26*seed.z+star*2.18,1.13);
+  if(scatter>0.){
+    vec3 local=objectRotation*p;
+    float start=.47+.13*local.x*sign(wind)+.18*fracture(local)+.09*(seed.z-.5);
+    float erosion=erode(pos,local,normalize(local),clamp(start,.01,.77),seed.yzw);
+    tint*=1.-smoothstep(.065,.23,erosion);
+  }
+  grain(camera(pos),size,1.13);
   looseLight=min(1.,dot(tint,vec3(1.5)));
+}
+`
+
+const diskVertex = `${plasma}
+const float duration=${travelTime.toFixed(1)};
+const float isco=${isco};
+const float a=${spin};
+const float patchLifetime=96.;
+
+// Samples are at quadratic intervals in time remaining until capture.
+vec4 orbit(float remaining){
+  int last=textureSize(lookup,0).x-1;
+  float t=min(1.,remaining/duration)*float(last*last);
+  int i=min(int(sqrt(t)),last-1);
+  return samplePath(i,(t-float(i*i))/float(2*i+1));
+}
+
+// Carry hot patches with the grains. Overlapping generations let the
+// faster inner orbits stretch each patch out over its lifetime.
+float emission(float remaining,float offset,float age,float epoch){
+  vec2 path=orbit(remaining+age).xy;
+  float angle=offset+path.y;
+  vec2 p=path.x*vec2(cos(angle),sin(angle));
+  return .64*noise(p*.56+epoch)+.36*noise(p*2.3-epoch);
+}
+
+void main(){
+  // Uniform travel times give a steady flux. Recycle only after capture.
+  float t=time*clockRate;
+  float remaining=duration*(1.-fract(seed.x+t/duration));
+  vec4 path=orbit(remaining);
+  float r=path.x;
+  float offset=tau*seed.y;
+  float angle=offset+path.y;
+  vec3 radial=vec3(cos(angle),sin(angle),0.);
+  vec3 tangent=vec3(-radial.y,radial.x,0.);
+  // Give the equatorial solution a thin, flared emitting layer.
+  float height=.21*(seed.w-.5)*smoothstep(horizon,isco,r);
+  vec3 p=(radial+vec3(0.,0.,height))*(r*rg);
+
+  // Approximate redshift with the equatorial lapse and a straight sightline.
+  float lapse=sqrt(max(0.,(r-horizon)*(r-2.+horizon)/(r*r+a*a+2.*a*a/r)));
+  float shift=lapse*doppler(path.z*radial+path.w*tangent,p);
+  float epoch=floor(t/patchLifetime);
+  float age=mod(t,patchLifetime);
+  float patches=mix(emission(remaining,offset,age+patchLifetime,epoch-1.),
+                    emission(remaining,offset,age,epoch),smoothstep(0.,patchLifetime,age));
+  float heat=pow(min(1.,isco/r),.75);
+  vec3 hue=mix(uMaterial.baseColor,uMaterial.lightColor,pow(heat,2.1));
+  float star=pow(hash(seed.zw),14.)*uMaterial.sparkle;
+  // Compensate for additive overdraw edge-on and the sparse inner plunge.
+  float incidence=abs(dot(objectRotation[2],normalize(eye-objectPosition)));
+  float glow=(.61+1.5*star)*(.28+5.*patches*patches*patches)*heat;
+  glow*=mix(.22,1.,smoothstep(.0,.69,incidence));
+  glow*=1.+2.*(1.-smoothstep(horizon,isco,r));
+  tint=hue*glow*pow(shift,1.55)*(1.-smoothstep(18.,32.,r));
+  drawPlasma(p,1.38+1.26*seed.z+star*2.18);
+}`
+
+const jetVertex = `${plasma}
+const float duration=${jetTime.toFixed(1)};
+const float base=${jetBase};
+void main(){
+  float t=time*clockRate;
+  float age=fract(seed.x+t/duration);
+  int last=textureSize(lookup,0).x-1;
+  float x=age*float(last);
+  int i=min(int(x),last-1);
+  vec4 path=samplePath(i,x-float(i));
+  float pole=seed.z<.5?-1.:1.;
+  float z=path.x;
+  float angle=tau*seed.y+path.y;
+  vec3 radial=vec3(cos(angle),sin(angle),0.);
+  vec3 tangent=vec3(-radial.y,radial.x,0.);
+  // Each streamline has radius proportional to sqrt(z). Its radial speed
+  // is therefore radius * dz/dt / (2*z).
+  float radius=(.25+.55*seed.w*seed.w)*sqrt(seed.w*z/base);
+  vec3 p=rg*(radius*radial+vec3(0.,0.,pole*z));
+  vec3 velocity=vec3(0.,0.,pole*path.z)+radius*(.5*path.z/z*radial+path.w*tangent);
+  float shift=doppler(velocity,p);
+  float incidence=abs(dot(objectRotation[2],normalize(eye-objectPosition)));
+  // Variations in the supply make bright knots that travel with the plasma.
+  float launch=t-age*duration;
+  float knots=noise(vec2(launch*.36,seed.y*6.));
+  float star=pow(hash(seed.yw),15.)*uMaterial.sparkle;
+  vec3 hue=mix(uMaterial.lightColor,uMaterial.baseColor,seed.w);
+  float fade=smoothstep(base,base+.46,z)*(1.-smoothstep(.64,1.,age));
+  // Limit additive overexposure when looking straight down the funnel.
+  float exposureFactor=1.-.96*smoothstep(.61,1.,incidence);
+  tint=hue*(.21+star)*(.33+knots*knots*2.8)*fade*pow(shift,3.)*exposureFactor;
+  drawPlasma(p,1.5+seed.w+star*1.5);
 }`
 
 export function galaxy() {
-  const voidCore = sculpture([sphere([0, 0, 0], 0.177, 46000)], {
-    shedding: 0,
-    material: { color: [0.004, 0.004, 0.008], sparkle: 0, reflectivity: 0, size: 1.22 },
+  const voidCore = particleObject({
+    geometry: surfaceGeometry([sphere([0, 0, 0], horizon * gravitationalRadius, 46000)]),
+    additive: false,
+    material: particleMaterial({ color: [0, 0, 0], size: 1.22 }),
   })
-  const disk = particleObject({
-    geometry: seedGeometry(564000, seededRandom(527)),
-    vertex: spiral,
-    packed: false,
-    material: particleMaterial({
-      baseColor: [0.82, 0.006, 0.048],
-      lightColor: [1, 0.62, 0.16],
-      undersideColor: [0.015, 0.33, 0.35],
-    }),
-  })
-  return [voidCore, disk, dust(61000, [0.13, 0.024, 0.079], [0.97, 0.28, 0.123])]
+  const rotation = [-0.94, 0, 0.1]
+  function flow(vertex, lookup, count, seed, baseColor, lightColor) {
+    const geometry = seedGeometry(count, seededRandom(seed))
+    geometry.lookup = lookup
+    return particleObject({
+      geometry,
+      vertex,
+      rotation,
+      packed: false,
+      material: particleMaterial({ baseColor, lightColor }),
+    })
+  }
+  const disk = flow(diskVertex, trajectory(), 1024000, 527, [0.82, 0.006, 0.048], [1, 0.62, 0.16])
+  const jets = flow(jetVertex, jetTrajectory(), 82000, 241, [0.08, 0.42, 1], [0.48, 0.82, 1])
+  const background = dust(61000, [0.13, 0.024, 0.079], [0.97, 0.28, 0.123])
+  background.scale = 4
+  return [voidCore, disk, jets, background]
 }

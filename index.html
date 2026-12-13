@@ -307,7 +307,7 @@ void main(){
     float glow=.74*exp(-14.*length(ray-source));
     if(skyStyle==4){
       colorB=vec3(.148,.005,.024);
-      glow*=.53;
+      glow*=.16;
     }else if(skyStyle==5){
       colorA=vec3(1.,.43,.28);
       colorB=vec3(.148,.012,.046);
@@ -851,14 +851,22 @@ void main(){
     }
     const pass = (src) => program(screen, src);
     const sky2 = pass(sky), diffuse2 = pass(diffuse), film2 = pass(film), sampleDepth2 = pass(sampleDepth);
-    function buffer({ data, sizes, version }) {
+    function buffer({ data, sizes, version, lookup }) {
       const vao = gl.createVertexArray();
       gl.bindVertexArray(vao);
       const vbo = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
       gl.bufferData(gl.ARRAY_BUFFER, data, version == null ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW);
       bindGeometry(vbo, sizes);
-      return { vao, vbo, version };
+      let table;
+      if (lookup) {
+        table = { tex: gl.createTexture() };
+        gl.bindTexture(gl.TEXTURE_2D, table.tex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, lookup.length / 4, 1, 0, gl.RGBA, gl.FLOAT, lookup);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      }
+      return { vao, vbo, version, table };
     }
     function bindGeometry(vbo, sizes) {
       gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
@@ -903,11 +911,13 @@ void main(){
       gl.bindVertexArray(null);
       const geometries = new Set(next.map((object) => object.geometry));
       const active = new Set(draws.map((draw) => draw.shader));
-      for (const [geometry, { vao, vbo }] of buffers) {
+      for (const [geometry, { vao, vbo, table }] of buffers) {
         if (geometries.has(geometry))
           continue;
         gl.deleteVertexArray(vao);
         gl.deleteBuffer(vbo);
+        if (table)
+          gl.deleteTexture(table.tex);
         buffers.delete(geometry);
       }
       for (const [key, shader] of programs) {
@@ -1072,6 +1082,8 @@ void main(){
           gl.uniform1i(shader.layer, object.layer);
           gl.uniform1f(shader.scatter, object.erodes ? scatter : 0);
           shader.bindMaterial(material);
+          if (gpu.table)
+            texture(shader.lookup, 0, gpu.table);
           gl.bindVertexArray(motion?.vao ?? gpu.vao);
           gl.drawArrays(gl.POINTS, 0, object.count);
         }
@@ -2603,6 +2615,77 @@ void main(){
     });
   }
 
+  // src/accretion.js
+  var spin = 0.9;
+  var horizon = 1 + Math.sqrt(1 - spin ** 2);
+  var z1 = 1 + Math.cbrt(1 - spin ** 2) * (Math.cbrt(1 + spin) + Math.cbrt(1 - spin));
+  var z2 = Math.sqrt(3 * spin ** 2 + z1 ** 2);
+  var isco = 3 + z2 - Math.sqrt((3 - z1) * (3 + z1 + 2 * z2));
+  function flowAt(r) {
+    const a = spin;
+    const orbit = Math.max(r, isco);
+    const root = Math.sqrt(orbit);
+    const drift = 0.04 / root;
+    const boost = Math.sqrt(1 + (orbit * drift) ** 2 / (orbit ** 2 - 2 * orbit + a * a));
+    const norm = boost / Math.sqrt(orbit ** 3 - 3 * orbit ** 2 + 2 * a * orbit * root);
+    const energy = (orbit * root - 2 * root + a) * norm;
+    const momentum = (orbit ** 2 - 2 * a * root + a * a) * norm;
+    const delta = (r - horizon) * (r - 2 + horizon);
+    const d = momentum - a * energy;
+    const p = energy * r * r - a * d;
+    const potential = r * r + d * d;
+    const inward = Math.sqrt(p * p - delta * potential);
+    const q = potential / (p + inward);
+    const clock = a * d + (r * r + a * a) * q + inward;
+    const circumferenceRadius = Math.sqrt(r * r + a * a + 2 * a * a / r);
+    const frameDrag = 2 * a / (r * circumferenceRadius ** 2);
+    const denominator = (energy - frameDrag * momentum) * circumferenceRadius;
+    return {
+      dr: -inward / clock,
+      dPhi: (d + a * q) / clock,
+      radial: -inward / (r * denominator),
+      azimuthal: Math.sqrt(delta) * momentum / (circumferenceRadius * denominator)
+    };
+  }
+  var travelTime = 3500;
+  function trajectory() {
+    const steps = 1024;
+    const path = new Float32Array(4 * (steps + 1));
+    let r = horizon, phi = 0;
+    for (let i = 0;i <= steps; i++) {
+      const flow = flowAt(r);
+      path.set([r, phi, flow.radial, flow.azimuthal], 4 * i);
+      if (i === steps)
+        break;
+      const dt = travelTime * ((2 * i + 1) / steps ** 2);
+      const mid = flowAt(r - 0.5 * dt * flow.dr);
+      r -= dt * mid.dr;
+      phi -= dt * mid.dPhi;
+    }
+    return path;
+  }
+  var jetTime = 56;
+  var jetBase = 2.08;
+  function jetTrajectory() {
+    const steps = 256;
+    const path = new Float32Array(4 * (steps + 1));
+    const dt = jetTime / steps;
+    const rotation = 0.4 * spin / (2 * horizon);
+    const launchSpeed = 0.035;
+    const acceleration = 0.011;
+    let phi = 0;
+    for (let i = 0;i <= steps; i++) {
+      const t = dt * i;
+      const speed = launchSpeed + acceleration * t;
+      const height = jetBase + 0.5 * (launchSpeed + speed) * t;
+      const omega = rotation * jetBase / height;
+      if (i)
+        phi += 0.5 * dt * (path[4 * i - 1] + omega);
+      path.set([height, phi, speed, omega], 4 * i);
+    }
+    return path;
+  }
+
   // src/sculpture.js
   var tau2 = 2 * Math.PI;
   var mix = (a, b, t) => a.map((x, i) => x + t * (b[i] - x));
@@ -2688,21 +2771,31 @@ vec3 pigment(vec3 n,float key,float edge){
   }
 
   // src/galaxy.js
-  var spiral = `#version 300 es
+  var gravitationalRadius = 0.12;
+  var plasma = `#version 300 es
 ${common}
 ${project}
 ${windField}
 layout(location=0) in vec4 seed;
-void main(){
-  float r=.17+2.84*pow(seed.x,1.35);
-  float band=floor(seed.y*7.);
-  float fuzz=(fract(seed.y*7.)-.5)*(.58+.97*seed.w);
-  float a=band*.8976+3.12*log(r)+fuzz+time*.091/(r+.47);
-  float w=sin(8.*r+band+time*.18);
-  a+=.17*w+.1*sin(r*16.+fuzz*5.);
-  vec3 p=vec3(cos(a)*r,sin(a)*r,(seed.z-.5)*(.15+.32*r)*seed.w+.071*w);
-  p.yz=rot(-.61)*p.yz;
-  p.xy=rot(.27)*p.xy;
+uniform highp sampler2D lookup;
+const float tau=6.2831853;
+const float rg=${gravitationalRadius};
+const float horizon=${horizon};
+const float clockRate=8.;
+
+// Manual filtering works without floating-point texture extensions.
+vec4 samplePath(int i,float fraction){
+  return mix(texelFetch(lookup,ivec2(i,0),0),texelFetch(lookup,ivec2(i+1,0),0),fraction);
+}
+
+float doppler(vec3 velocity,vec3 pos){
+  vec3 sight=normalize(eye-worldPoint(pos));
+  return sqrt(max(0.,1.-dot(velocity,velocity)))/
+         max(.001,1.-dot(objectRotation*velocity,sight));
+}
+
+// Brush and wind are gallery effects applied after evaluating the flow.
+void drawPlasma(vec3 p,float size){
   vec3 pos=worldPoint(p);
   if(brush.z>0.){
     vec3 d=camera(pos);
@@ -2710,34 +2803,127 @@ void main(){
     float strength=brush.z*(1.-smoothstep(.0,.46,length(delta)));
     pos+=view*vec3(rot(strength)*delta*(2.1+seed.z),.26*seed.w)*strength;
   }
-  float start=.47+.13*p.x*sign(wind)+.18*fracture(p)+.09*(seed.z-.5);
-  float age=erode(pos,p,normalize(p),clamp(start,.01,.77),seed.yzw);
-  float ash=noise(p.xy*4.+seed.w*.51+time*.049);
-  vec3 hue=mix(uMaterial.baseColor,uMaterial.lightColor,exp(-2.24*(r-.17)));
-  if(band==3.||band==6.)hue=mix(hue,uMaterial.undersideColor,smoothstep(.38,.91,r)*ash);
-  float star=pow(seed.w,13.)*uMaterial.sparkle;
-  float glow=.32+.56*exp(-12.*(r-.17))+1.06*star;
-  tint=hue*glow*(.12+.91*ash)*(.31+seed.z)*(1.-smoothstep(1.53,2.93,r));
-  tint*=1.-smoothstep(.065,.23,age);
-  grain(camera(pos),1.38+1.26*seed.z+star*2.18,1.13);
+  if(scatter>0.){
+    vec3 local=objectRotation*p;
+    float start=.47+.13*local.x*sign(wind)+.18*fracture(local)+.09*(seed.z-.5);
+    float erosion=erode(pos,local,normalize(local),clamp(start,.01,.77),seed.yzw);
+    tint*=1.-smoothstep(.065,.23,erosion);
+  }
+  grain(camera(pos),size,1.13);
   looseLight=min(1.,dot(tint,vec3(1.5)));
+}
+`;
+  var diskVertex = `${plasma}
+const float duration=${travelTime.toFixed(1)};
+const float isco=${isco};
+const float a=${spin};
+const float patchLifetime=96.;
+
+// Samples are at quadratic intervals in time remaining until capture.
+vec4 orbit(float remaining){
+  int last=textureSize(lookup,0).x-1;
+  float t=min(1.,remaining/duration)*float(last*last);
+  int i=min(int(sqrt(t)),last-1);
+  return samplePath(i,(t-float(i*i))/float(2*i+1));
+}
+
+// Carry hot patches with the grains. Overlapping generations let the
+// faster inner orbits stretch each patch out over its lifetime.
+float emission(float remaining,float offset,float age,float epoch){
+  vec2 path=orbit(remaining+age).xy;
+  float angle=offset+path.y;
+  vec2 p=path.x*vec2(cos(angle),sin(angle));
+  return .64*noise(p*.56+epoch)+.36*noise(p*2.3-epoch);
+}
+
+void main(){
+  // Uniform travel times give a steady flux. Recycle only after capture.
+  float t=time*clockRate;
+  float remaining=duration*(1.-fract(seed.x+t/duration));
+  vec4 path=orbit(remaining);
+  float r=path.x;
+  float offset=tau*seed.y;
+  float angle=offset+path.y;
+  vec3 radial=vec3(cos(angle),sin(angle),0.);
+  vec3 tangent=vec3(-radial.y,radial.x,0.);
+  // Give the equatorial solution a thin, flared emitting layer.
+  float height=.21*(seed.w-.5)*smoothstep(horizon,isco,r);
+  vec3 p=(radial+vec3(0.,0.,height))*(r*rg);
+
+  // Approximate redshift with the equatorial lapse and a straight sightline.
+  float lapse=sqrt(max(0.,(r-horizon)*(r-2.+horizon)/(r*r+a*a+2.*a*a/r)));
+  float shift=lapse*doppler(path.z*radial+path.w*tangent,p);
+  float epoch=floor(t/patchLifetime);
+  float age=mod(t,patchLifetime);
+  float patches=mix(emission(remaining,offset,age+patchLifetime,epoch-1.),
+                    emission(remaining,offset,age,epoch),smoothstep(0.,patchLifetime,age));
+  float heat=pow(min(1.,isco/r),.75);
+  vec3 hue=mix(uMaterial.baseColor,uMaterial.lightColor,pow(heat,2.1));
+  float star=pow(hash(seed.zw),14.)*uMaterial.sparkle;
+  // Compensate for additive overdraw edge-on and the sparse inner plunge.
+  float incidence=abs(dot(objectRotation[2],normalize(eye-objectPosition)));
+  float glow=(.61+1.5*star)*(.28+5.*patches*patches*patches)*heat;
+  glow*=mix(.22,1.,smoothstep(.0,.69,incidence));
+  glow*=1.+2.*(1.-smoothstep(horizon,isco,r));
+  tint=hue*glow*pow(shift,1.55)*(1.-smoothstep(18.,32.,r));
+  drawPlasma(p,1.38+1.26*seed.z+star*2.18);
+}`;
+  var jetVertex = `${plasma}
+const float duration=${jetTime.toFixed(1)};
+const float base=${jetBase};
+void main(){
+  float t=time*clockRate;
+  float age=fract(seed.x+t/duration);
+  int last=textureSize(lookup,0).x-1;
+  float x=age*float(last);
+  int i=min(int(x),last-1);
+  vec4 path=samplePath(i,x-float(i));
+  float pole=seed.z<.5?-1.:1.;
+  float z=path.x;
+  float angle=tau*seed.y+path.y;
+  vec3 radial=vec3(cos(angle),sin(angle),0.);
+  vec3 tangent=vec3(-radial.y,radial.x,0.);
+  // Each streamline has radius proportional to sqrt(z). Its radial speed
+  // is therefore radius * dz/dt / (2*z).
+  float radius=(.25+.55*seed.w*seed.w)*sqrt(seed.w*z/base);
+  vec3 p=rg*(radius*radial+vec3(0.,0.,pole*z));
+  vec3 velocity=vec3(0.,0.,pole*path.z)+radius*(.5*path.z/z*radial+path.w*tangent);
+  float shift=doppler(velocity,p);
+  float incidence=abs(dot(objectRotation[2],normalize(eye-objectPosition)));
+  // Variations in the supply make bright knots that travel with the plasma.
+  float launch=t-age*duration;
+  float knots=noise(vec2(launch*.36,seed.y*6.));
+  float star=pow(hash(seed.yw),15.)*uMaterial.sparkle;
+  vec3 hue=mix(uMaterial.lightColor,uMaterial.baseColor,seed.w);
+  float fade=smoothstep(base,base+.46,z)*(1.-smoothstep(.64,1.,age));
+  // Limit additive overexposure when looking straight down the funnel.
+  float exposureFactor=1.-.96*smoothstep(.61,1.,incidence);
+  tint=hue*(.21+star)*(.33+knots*knots*2.8)*fade*pow(shift,3.)*exposureFactor;
+  drawPlasma(p,1.5+seed.w+star*1.5);
 }`;
   function galaxy() {
-    const voidCore = sculpture([sphere([0, 0, 0], 0.177, 46000)], {
-      shedding: 0,
-      material: { color: [0.004, 0.004, 0.008], sparkle: 0, reflectivity: 0, size: 1.22 }
+    const voidCore = particleObject({
+      geometry: surfaceGeometry([sphere([0, 0, 0], horizon * gravitationalRadius, 46000)]),
+      additive: false,
+      material: particleMaterial({ color: [0, 0, 0], size: 1.22 })
     });
-    const disk = particleObject({
-      geometry: seedGeometry(564000, seededRandom(527)),
-      vertex: spiral,
-      packed: false,
-      material: particleMaterial({
-        baseColor: [0.82, 0.006, 0.048],
-        lightColor: [1, 0.62, 0.16],
-        undersideColor: [0.015, 0.33, 0.35]
-      })
-    });
-    return [voidCore, disk, dust(61000, [0.13, 0.024, 0.079], [0.97, 0.28, 0.123])];
+    const rotation = [-0.94, 0, 0.1];
+    function flow(vertex, lookup, count, seed, baseColor, lightColor) {
+      const geometry = seedGeometry(count, seededRandom(seed));
+      geometry.lookup = lookup;
+      return particleObject({
+        geometry,
+        vertex,
+        rotation,
+        packed: false,
+        material: particleMaterial({ baseColor, lightColor })
+      });
+    }
+    const disk = flow(diskVertex, trajectory(), 1024000, 527, [0.82, 0.006, 0.048], [1, 0.62, 0.16]);
+    const jets = flow(jetVertex, jetTrajectory(), 82000, 241, [0.08, 0.42, 1], [0.48, 0.82, 1]);
+    const background = dust(61000, [0.13, 0.024, 0.079], [0.97, 0.28, 0.123]);
+    background.scale = 4;
+    return [voidCore, disk, jets, background];
   }
 
   // src/fleet.js

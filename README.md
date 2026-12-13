@@ -15,7 +15,8 @@ Press **W** to start the wind, then **Space** to pause halfway through. Drag to 
 Select the name at the top of the scene to open the gallery. Use the chevrons or **[** and **]** to step through it. Keys **1** through **9** jump to the first nine scenes.
 
 - **Whale**, **Jellyfish** and **Sun Arch** explore packed sand, flowing tentacles and wind erosion.
-- **Singularity** spirals around a dark center. **Solar Fleet** and **Jumpship** use different hulls and drives. Try orbiting behind the ships.
+- **Singularity** follows grains spiraling into a spinning black hole. Zoom out to see the two polar jets.
+- **Solar Fleet** and **Jumpship** use different hulls and drives. Try orbiting behind the ships.
 - **Radiant** and **Lattice** explore rotating gold cages and interconnected trusses. Zoom in and change focus to inspect individual layers.
 - **Standard** ripples in the wind. **Spire** rises from the dunes beneath a golden dial.
 
@@ -40,6 +41,16 @@ Changing scenes resets the camera, focus and dispersal and leaves playback, wind
 | Fullscreen | F when available | Fullscreen button when available |
 
 Open **Adjust** to change dispersal, wind direction and strength, and motion speed. The speaker turns on an optional, synthesized ambient soundscape. Reduced motion starts the scene paused. The camera stays interactive.
+
+## Singularity
+
+Press **4** and watch a bright patch stretch as the inner grains overtake the outer ones. Drag to look across the disk, then along the jets. The side moving toward you appears brighter. **Motion speed** controls both flows. The brush and wind apply separate visual effects.
+
+[accretion.js](src/accretion.js) uses gravitational radii and time units with `G = M = c = 1`. The dimensionless `spin` is 0.9. The derived `isco` is about 2.32 gravitational radii and `horizon` is about 1.44. Outside the innermost stable circular orbit, `flowAt(r)` prescribes a slow inward drift through nearly circular prograde orbits. Inside it, grains conserve their entry energy and angular momentum as they plunge along equatorial Kerr geodesics. The finite entry speed lets them cross the orbit. See [Mummery and Balbus on Kerr inspirals](https://arxiv.org/abs/2209.03579).
+
+The scene depicts a black hole with active jets. [Walker et al. observed a jet and counterjet in M87](https://www.aoc.nrao.edu/~cwalker/M87/Walker_etal_2018_M87_ApJ_855_128.pdf). [Nakamura et al. modeled a magnetized, roughly parabolic funnel](https://arxiv.org/abs/1810.09963). Here `jetTrajectory()` starts the emitting plasma outside the horizon at `jetBase` on either side of the disk. The jets accelerate and widen while their opening angle decreases. The launch height, acceleration and colors are illustration choices. The scene approximates the magnetic flow and light shifts, and omits gravitational lensing.
+
+[galaxy.js](src/galaxy.js) stores the sampled paths in `disk.geometry.lookup` (radius, angle, local radial and azimuthal velocities) and `jets.geometry.lookup` (height, angle, axial speed and angular speed). The vertex shaders derive positions from `state.time` and each grain’s `seed.xyzw`. The renderer uploads each table once and releases it when the scene changes.
 
 ## Swimming grains
 
@@ -73,7 +84,7 @@ A click or tap selects a position in the 3D scene. The camera keeps that positio
 
 Edit the files in [src](src) and run `bun build.js` from the project root to regenerate the standalone page. No package installation is required.
 
-Run `bun test` to check gallery geometry, surface and volume sampling, materials, transforms, motion buffers, collisions, settling, brush release and repacking.
+Run `bun test` to check gallery geometry, accretion and jet trajectories, surface and volume sampling, materials, transforms, motion buffers, collisions, settling, brush release and repacking.
 
 ### Granular solver
 
